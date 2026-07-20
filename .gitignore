@@ -1,0 +1,21 @@
+# secrets & tokens — never commit
+.env
+.spotify_cache
+.strava_cache
+
+# environments & caches
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+# large derived dataset (184 MB — over GitHub's 100 MB limit; rebuild with
+# scripts/prepare_fitrec.py from the FitRec download)
+data/fitrec_runs.pkl
+
+# personal run exports (privacy) — the pipeline refetches from Strava
+data/runs/
+
+# NOTE: data/pace_model_balanced.pkl (1.6 MB), pace_model.pkl and
+# paceformer.pt are intentionally committed — the Dockerfile ships the
+# balanced model for risk-aware placement.

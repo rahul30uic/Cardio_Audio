@@ -1,0 +1,7 @@
+flask>=3.0
+gunicorn>=21.0
+numpy>=1.26
+requests>=2.31
+spotipy>=2.23
+python-dotenv>=1.0
+scikit-learn>=1.4
