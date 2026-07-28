@@ -5,6 +5,39 @@ run history — when you warm up, where you habitually fade, when you kick —
 and builds a Spotify playlist whose tempo and energy *breathe* with that
 rhythm, nudging you a little harder each week.
 
+## Why
+
+If you've ever tried to get into running, you know the biggest challenge is
+the constant negotiation in your head between what your mind wants and what
+your body wants. At every moment you're pushing, and your body just wants to
+stop. Sports science has a name for how hard that feels: perceived exertion.
+
+The thing that helps me manage that internal dialogue is music. When the
+right song plays at the right time, you forget about the pain and just fly.
+It's a joyous feeling. The closest thing to flight in my books.
+
+Streaming services know this. They have personalized running playlists,
+curated ones too, and they help me a lot. But they share one flaw: they are
+built almost entirely to hype you up. Most people starting out can only run
+in intervals, and when you slow down to recover, you've still got some
+180 BPM track blaring in your ears. That's the mismatch: the most intense
+songs hit exactly when you're at your limit, fighting for breath.
+
+Music can work the other way too. Just as the right song can lift you into a
+surge, a calm, familiar song at the right moment can help you settle, catch
+your breath, and recover. So what if a playlist understood both effects, knew
+your runs well enough to see each moment coming, and used your own music to
+meet it?
+
+That's the shot this project takes. Cardio Audio builds a picture of how you
+actually run from your logged Strava runs. Underneath it sits a model trained
+on about 39,000 real runs, using pace and heart rate to predict when a runner
+is about to surge or slow down. The sequencer turns those signals into a
+playlist from your own library, biased toward your favorites, so the music
+moves with you rather than against you: driving tracks where you tend to
+ignite, calm ones where you tend to fade. You stop managing the run and just
+go with the flow of the music.
+
 ## How it works
 
 1. **Ingest** — runs come from Strava, GPX exports, or CSVs dropped in
