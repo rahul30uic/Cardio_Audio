@@ -1,10 +1,5 @@
 # Cardio Audio
 
-A running coach that speaks in music. It learns your effort rhythm from your
-run history — when you warm up, where you habitually fade, when you kick —
-and builds a Spotify playlist whose tempo and energy *breathe* with that
-rhythm, nudging you a little harder each week.
-
 ## Why
 
 If you've ever tried to get into running, you know the biggest challenge is
