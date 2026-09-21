@@ -4,4 +4,6 @@ numpy>=1.26
 requests>=2.31
 spotipy>=2.23
 python-dotenv>=1.0
-scikit-learn>=1.4
+# Match the bundled pickle artifact; upgrades require model validation.
+scikit-learn==1.9.0
+cryptography>=44

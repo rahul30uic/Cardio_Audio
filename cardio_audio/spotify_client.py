@@ -101,18 +101,29 @@ def top_tracks_csv(path: str) -> list[dict]:
 
 def track_durations(sp: spotipy.Spotify, ids: list[str]) -> dict[str, int]:
     out = {}
-    for i in range(0, len(ids), 50):
-        for t in sp.tracks(ids[i : i + 50])["tracks"]:
-            if t:
-                out[t["id"]] = t["duration_ms"]
+    for sid in ids:
+        t = sp.track(sid)
+        if t:
+            out[t["id"]] = t["duration_ms"]
     return out
 
 
 def create_playlist(sp: spotipy.Spotify, name: str, uris: list[str],
                     description: str = "") -> str:
-    user_id = sp.me()["id"]
-    pl = sp.user_playlist_create(user_id, name, public=False,
-                                 description=description[:300])
+    pl = create_empty_playlist(sp, name, description)
     for i in range(0, len(uris), 100):
-        sp.playlist_add_items(pl["id"], uris[i : i + 100])
+        sp._post(f"playlists/{pl['id']}/items", payload={"uris": uris[i:i + 100]})
     return pl["external_urls"]["spotify"]
+
+
+def create_empty_playlist(sp, name: str, description: str = "") -> dict:
+    """2026 API paths; isolated here until supported by all Spotipy releases."""
+    return sp._post("me/playlists", payload={
+        "name": name, "public": False, "description": description[:300]})
+
+
+def replace_playlist(sp, playlist_id: str, uris: list[str]) -> None:
+    """An idempotent single write for the web app's bounded playlists."""
+    if not 1 <= len(uris) <= 100:
+        raise ValueError("Playlist must contain between 1 and 100 tracks")
+    sp._put(f"playlists/{playlist_id}/items", payload={"uris": uris})

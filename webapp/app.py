@@ -1,356 +1,312 @@
-"""Cardio Audio web app — a running coach that speaks in music.
-
-Anyone can try the DEMO (synthetic runner, no sign-in). Real playlist
-generation needs the visitor's Spotify + Strava consent — and, in Spotify
-dev mode, their email allowlisted in the developer dashboard (25-user cap).
-
-Local dev:
-    .venv/bin/python webapp/app.py           # http://127.0.0.1:8080
-
-Production (Docker/gunicorn, single worker — tokens are in-memory):
-    BASE_URL=https://your.app SECRET_KEY=... gunicorn -w 1 webapp.app:app
-    Register {BASE_URL}/callback (Spotify) and {BASE_URL}/strava/callback
-    (Strava) in the respective developer dashboards.
-"""
-
-from __future__ import annotations
-
+"""Cardio Audio web application. Run: python -m webapp.app"""
+from datetime import date, datetime, timedelta, timezone
+import json
+import math
 import os
+from pathlib import Path
 import secrets
+import sqlite3
 import sys
 import time
-import urllib.parse
 
 import requests
 import spotipy
+from cryptography.fernet import Fernet
 from dotenv import load_dotenv
-from flask import Flask, redirect, render_template_string, request, session
+from flask import Flask, abort, flash, redirect, render_template, request, session, url_for
+from werkzeug.exceptions import HTTPException
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-from cardio_audio import model, pool, spotify_client, strava
-from cardio_audio.music import segment_run
-from cardio_audio.runs import synthetic_history
-from cardio_audio.sequencer import describe, sequence
-
-HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-load_dotenv(os.path.join(HERE, ".env"))
-
-PORT = int(os.environ.get("PORT", 8080))
-BASE_URL = os.environ.get("BASE_URL", "").rstrip("/")  # empty = local dev
-SPOTIFY_REDIRECT = (f"{BASE_URL}/callback" if BASE_URL
-                    else os.environ.get("SPOTIFY_REDIRECT_URI",
-                                        f"http://127.0.0.1:{PORT}/callback"))
-STRAVA_REDIRECT = (f"{BASE_URL}/strava/callback" if BASE_URL
-                   else f"http://localhost:{PORT}/strava/callback")
-CONTACT = os.environ.get("CONTACT_EMAIL", "")
-
-app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(16)
-
-# Per-visitor server-side token store (single process, in-memory: fine at
-# demo scale, resets on restart). Locally the Spotify and Strava callbacks
-# land on different hostnames (127.0.0.1 vs localhost) so cookies can't
-# span them — a shared "local" id preserves the single-user dev flow.
-TOKENS: dict[str, dict] = {}
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+from cardio_audio import spotify_client, strava
+from webapp import auth, planning
+from webapp.storage import Store
 
 
-def uid() -> str:
-    if not BASE_URL:
-        return "local"
-    if "uid" not in session:
-        session["uid"] = secrets.token_urlsafe(16)
-    return session["uid"]
+def create_app(config=None):
+    load_dotenv(ROOT / '.env')
+    app = Flask(__name__)
+    app.config.from_mapping(
+        DATABASE=os.environ.get('DATABASE_PATH', str(ROOT / 'instance' / 'cardio.sqlite3')),
+        BASE_URL=os.environ.get('BASE_URL', '').rstrip('/'),
+        SECRET_KEY=os.environ.get('SECRET_KEY'),
+        TOKEN_ENCRYPTION_KEY=os.environ.get('TOKEN_ENCRYPTION_KEY'),
+        CONTACT_EMAIL=os.environ.get('CONTACT_EMAIL', ''),
+        PERMANENT_SESSION_LIFETIME=timedelta(days=30),
+        SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Lax',
+        MAX_CONTENT_LENGTH=32_768,
+    )
+    for provider in auth.PROVIDERS:
+        for key in ('CLIENT_ID', 'CLIENT_SECRET'):
+            name = f'{provider.upper()}_{key}'
+            app.config[name] = os.environ.get(name)
+    if config:
+        app.config.update(config)
+    public = app.config['BASE_URL']
+    if public:
+        if not public.startswith('https://'):
+            raise ValueError('BASE_URL must use HTTPS for a hosted installation')
+        if not app.config['SECRET_KEY'] or not app.config['TOKEN_ENCRYPTION_KEY']:
+            raise ValueError('Hosted installations require SECRET_KEY and TOKEN_ENCRYPTION_KEY')
+    elif not app.config['SECRET_KEY'] or not app.config['TOKEN_ENCRYPTION_KEY']:
+        # Stable local keys survive restarts. Never commit or print them.
+        keyfile = Path(app.config['DATABASE']).parent / 'local-keys.json'
+        keyfile.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            fd = os.open(keyfile, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            pass
+        else:
+            with os.fdopen(fd, 'w') as out:
+                json.dump({'SECRET_KEY': secrets.token_hex(32),
+                           'TOKEN_ENCRYPTION_KEY': Fernet.generate_key().decode()}, out)
+        keys = json.loads(keyfile.read_text())
+        for name, value in keys.items():
+            if not app.config[name]:
+                app.config[name] = value
+    app.config['PUBLIC_URL'] = public or f"http://127.0.0.1:{os.environ.get('PORT', '8080')}"
+    app.config['SESSION_COOKIE_SECURE'] = bool(public)
+    app.extensions['store'] = Store(app.config['DATABASE'], app.config['TOKEN_ENCRYPTION_KEY'])
+    app.register_blueprint(auth.bp)
+
+    def csrf_token():
+        if 'csrf' not in session:
+            session['csrf'] = secrets.token_urlsafe(32)
+        return session['csrf']
+
+    @app.before_request
+    def protect_forms():
+        if request.method == 'POST':
+            submitted = request.form.get('csrf_token', '')
+            if not submitted or not secrets.compare_digest(submitted, session.get('csrf', '')):
+                abort(400, description='This form expired. Reload the page and try again.')
+
+    @app.after_request
+    def response_headers(response):
+        if request.endpoint != 'static':
+            response.headers['Cache-Control'] = 'no-store'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['Referrer-Policy'] = 'same-origin'
+        response.headers['Content-Security-Policy'] = "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'self'"
+        return response
+
+    @app.context_processor
+    def context():
+        return {'csrf_token': csrf_token, 'today': date.today().isoformat(),
+                'contact': app.config['CONTACT_EMAIL']}
+
+    @app.template_filter('clock')
+    def clock(value):
+        minutes, seconds = divmod(int(value), 60)
+        return f'{minutes}:{seconds:02d}'
+
+    @app.template_filter('day')
+    def day(value):
+        return datetime.fromtimestamp(value, timezone.utc).strftime('%b %d, %Y')
+
+    def get_plan(pid):
+        record = auth.store().plan(auth.uid(), pid)
+        if not record:
+            abort(404)
+        return record
+
+    @app.get('/health')
+    def health():
+        with auth.store().connect() as db:
+            db.execute('SELECT 1')
+        return {'ok': True}
+
+    @app.get('/')
+    def home():
+        uid = auth.uid()
+        connections = {p: bool(auth.store().token(uid, p)) for p in auth.PROVIDERS}
+        history = auth.store().history(uid)
+        cutoff = (date.today() - timedelta(days=27)).isoformat()
+        completed = [p for p in history if not p['demo'] and p['completed_on'] and p['completed_on'] >= cutoff]
+        stats = {'runs': len(completed), 'miles': sum(p['distance_miles'] for p in completed),
+                 'enjoyment': sum(p['enjoyment'] for p in completed) / len(completed) if completed else None}
+        return render_template('home.html', connections=connections, user=auth.store().user(uid),
+                               history=history[:5], stats=stats, request_key=secrets.token_urlsafe(24))
+
+    @app.get('/demo')
+    def demo():
+        return render_template('demo.html', request_key=secrets.token_urlsafe(24))
+
+    @app.post('/generate')
+    def generate():
+        try:
+            duration = float(request.form.get('duration', '30'))
+        except ValueError:
+            abort(400, description='Choose a run length between 15 and 120 minutes.')
+        intent = request.form.get('intent', 'easy')
+        if not math.isfinite(duration) or not 15 <= duration <= 120 or intent not in ('easy', 'rhythm'):
+            abort(400, description='Choose a valid run length and running style.')
+        demo = request.form.get('demo') == '1'
+        progression = intent == 'rhythm' and request.form.get('progression') == '1'
+        key = request.form.get('request_key', '')
+        if not 16 <= len(key) <= 100:
+            abort(400, description='Reload the form and try again.')
+        sp, st_token = None, None
+        if not demo:
+            sp = auth.spotify(auth.access_token('spotify'))
+            if auth.store().token(auth.uid(), 'strava'):
+                st_token = auth.access_token('strava')
+        pid, created = auth.store().new_plan(auth.uid(), key, demo)
+        if not created:
+            return redirect(url_for('plan', pid=pid))
+        try:
+            payload = planning.build_plan(duration, intent, progression, demo, sp, st_token)
+            auth.store().update_plan(auth.uid(), pid, payload=payload, status='preview')
+        except ValueError as exc:
+            auth.store().update_plan(auth.uid(), pid, status='failed', error=str(exc))
+        except (requests.RequestException, spotipy.SpotifyException):
+            auth.store().update_plan(auth.uid(), pid, status='failed',
+                                     error='A music or running service could not be reached. Check your connections and try a new plan.')
+        except Exception as exc:
+            app.logger.error('Plan generation failed (%s)', type(exc).__name__)
+            auth.store().update_plan(auth.uid(), pid, status='failed', error='We could not finish this plan. Please try a new plan.')
+        return redirect(url_for('plan', pid=pid))
+
+    @app.get('/plans/<pid>')
+    def plan(pid):
+        record = get_plan(pid)
+        return render_template('plan.html', plan=record, p=record['payload'],
+                               feedback=auth.store().feedback(auth.uid(), pid),
+                               activities=auth.store().activities(auth.uid()),
+                               strava_connected=bool(auth.store().token(auth.uid(), 'strava')))
+
+    @app.post('/plans/<pid>/publish')
+    def publish(pid):
+        record = get_plan(pid)
+        if record['demo'] or not record['payload'].get('covered'):
+            abort(400, description='Only a complete real-music preview can be saved to Spotify.')
+        sp = auth.spotify(auth.access_token('spotify'))
+        if not auth.store().claim_publish(auth.uid(), pid):
+            return redirect(url_for('plan', pid=pid))
+        playlist_id = record['playlist_id']
+        try:
+            if not playlist_id:
+                result = spotify_client.create_empty_playlist(
+                    sp, f"Cardio Audio · {date.today():%b %d} · {record['payload']['duration_min']:g} min",
+                    'Music for your run. Play in order with shuffle off. Made with Cardio Audio.')
+                playlist_id = result['id']
+                auth.store().update_plan(auth.uid(), pid, playlist_id=playlist_id)
+            uris = ['spotify:track:' + selection['track']['id'] for selection in record['payload']['selections']]
+            spotify_client.replace_playlist(sp, playlist_id, uris)
+            auth.store().update_plan(auth.uid(), pid, status='published', error=None)
+            flash('Your playlist is ready. Open Spotify and turn shuffle off.', 'success')
+        except Exception as exc:
+            # A timeout after POST can mean the remote creation succeeded. Never
+            # blindly repeat it. Once the ID is known, replacing items is safe.
+            status = 'publish_failed' if playlist_id else 'publish_uncertain'
+            message = ('The playlist exists, but saving its songs failed. You can retry safely.' if playlist_id else
+                       'Spotify did not confirm playlist creation. Check your Spotify library before creating a new plan; this request will not be repeated automatically.')
+            auth.store().update_plan(auth.uid(), pid, status=status, error=message)
+            app.logger.warning('Playlist publish failed (%s)', type(exc).__name__)
+        return redirect(url_for('plan', pid=pid))
+
+    @app.post('/plans/<pid>/feedback')
+    def feedback(pid):
+        record = get_plan(pid)
+        if record['status'] not in ('preview', 'published', 'publish_failed', 'publish_uncertain'):
+            abort(400, description='Finish building a plan before recording a run.')
+        try:
+            enjoyment = int(request.form.get('enjoyment', ''))
+            fit = int(request.form.get('music_fit', ''))
+            notes = request.form.get('notes', '').strip()
+            activity_id = request.form.get('activity_id') or None
+            if activity_id:
+                if record['demo']:
+                    raise ValueError()
+                activity = next(a for a in auth.store().activities(auth.uid()) if str(a['id']) == activity_id)
+                completed_on = activity['start_date'][:10]
+                duration = activity['moving_time'] / 60
+                miles = activity['distance'] / 1609.344
+            else:
+                completed_on = request.form.get('completed_on', '')
+                duration = float(request.form.get('duration_min', ''))
+                miles = float(request.form.get('distance_miles', ''))
+            completed = date.fromisoformat(completed_on)
+            if (not 1 <= enjoyment <= 5 or not 1 <= fit <= 5 or len(notes) > 1000
+                    or not math.isfinite(duration) or not math.isfinite(miles)
+                    or not 0 < duration <= 1440 or not 0 <= miles <= 200
+                    or completed > date.today() or completed < date(2000, 1, 1)):
+                raise ValueError()
+        except (ValueError, StopIteration, KeyError, TypeError):
+            abort(400, description='Enter valid run details and both ratings. A linked activity must belong to your account.')
+        try:
+            auth.store().save_feedback(auth.uid(), pid, {
+                'completed_on': completed_on, 'duration_min': duration, 'distance_miles': miles,
+                'enjoyment': enjoyment, 'music_fit': fit, 'notes': notes, 'activity_id': activity_id})
+        except sqlite3.IntegrityError:
+            abort(400, description='That Strava activity is already linked to another plan.')
+        flash('Feedback saved. Thanks for helping make your next run better.', 'success')
+        return redirect(url_for('plan', pid=pid) + '#feedback')
+
+    @app.post('/plans/<pid>/sync')
+    def sync(pid):
+        record = get_plan(pid)
+        if record['demo']:
+            abort(400)
+        activities = strava.fetch_activities(auth.access_token('strava'))
+        # Store only the fields used in the UI, not routes or full provider payloads.
+        keys = ('id', 'name', 'start_date', 'moving_time', 'distance')
+        auth.store().save_activities(auth.uid(), [{k: a[k] for k in keys} for a in activities])
+        flash('Recent Strava runs loaded. Choose the run that used this playlist.', 'success')
+        return redirect(url_for('plan', pid=pid) + '#feedback')
+
+    @app.get('/history')
+    def history():
+        return render_template('history.html', history=auth.store().history(auth.uid()))
+
+    @app.post('/disconnect/<provider>')
+    def disconnect(provider):
+        if provider not in auth.PROVIDERS:
+            abort(404)
+        auth.store().disconnect(auth.uid(), provider)
+        flash(f'{provider.title()} disconnected from Cardio Audio.', 'success')
+        return redirect(url_for('home'))
+
+    @app.post('/logout')
+    def logout():
+        session.clear()
+        return redirect(url_for('home'))
+
+    @app.post('/delete-account')
+    def delete_account():
+        if request.form.get('confirm') != 'DELETE':
+            abort(400, description='Type DELETE to remove your account data.')
+        auth.store().delete_user(auth.uid())
+        session.clear()
+        flash('Your Cardio Audio data was deleted. Playlists already saved in Spotify remain there.', 'success')
+        return redirect(url_for('home'))
+
+    @app.get('/privacy')
+    def privacy():
+        return render_template('privacy.html')
+
+    @app.errorhandler(auth.ReconnectRequired)
+    def reconnect(exc):
+        flash(str(exc), 'error')
+        return redirect(url_for('home'))
+
+    @app.errorhandler(requests.RequestException)
+    @app.errorhandler(spotipy.SpotifyException)
+    def service_error(exc):
+        app.logger.warning('Provider request failed (%s)', type(exc).__name__)
+        return render_template('error.html', message='A connected service is unavailable or access was denied. Try again, or reconnect your account from the home page.'), 502
+
+    @app.errorhandler(HTTPException)
+    def http_error(exc):
+        return render_template('error.html', message=exc.description), exc.code
+
+    @app.errorhandler(Exception)
+    def unexpected(exc):
+        app.logger.error('Unhandled request error (%s)', type(exc).__name__)
+        return render_template('error.html', message='Something went wrong. Your saved plans are still available from your history.'), 500
+
+    return app
 
 
-def store() -> dict:
-    return TOKENS.setdefault(uid(), {})
-
-
-# ---------------------------------------------------------------- OAuth: Spotify
-
-@app.route("/connect/spotify")
-def connect_spotify():
-    q = urllib.parse.urlencode({
-        "client_id": os.environ["SPOTIFY_CLIENT_ID"],
-        "response_type": "code",
-        "redirect_uri": SPOTIFY_REDIRECT,
-        "scope": spotify_client.SCOPE,
-        "state": uid(),
-    })
-    return redirect("https://accounts.spotify.com/authorize?" + q)
-
-
-@app.route("/callback")
-def spotify_callback():
-    code = request.args.get("code")
-    if not code or request.args.get("state") != uid():
-        return redirect("/")
-    r = requests.post("https://accounts.spotify.com/api/token", data={
-        "grant_type": "authorization_code", "code": code,
-        "redirect_uri": SPOTIFY_REDIRECT,
-        "client_id": os.environ["SPOTIFY_CLIENT_ID"],
-        "client_secret": os.environ["SPOTIFY_CLIENT_SECRET"],
-    }, timeout=20)
-    r.raise_for_status()
-    tok = r.json()
-    tok["expires_at"] = time.time() + tok.get("expires_in", 3600)
-    store()["spotify"] = tok
-    return redirect("/")
-
-
-def spotify_token() -> str | None:
-    tok = store().get("spotify")
-    if not tok:
-        return None
-    if tok["expires_at"] < time.time() + 60 and tok.get("refresh_token"):
-        r = requests.post("https://accounts.spotify.com/api/token", data={
-            "grant_type": "refresh_token",
-            "refresh_token": tok["refresh_token"],
-            "client_id": os.environ["SPOTIFY_CLIENT_ID"],
-            "client_secret": os.environ["SPOTIFY_CLIENT_SECRET"],
-        }, timeout=20)
-        if r.ok:
-            fresh = r.json()
-            tok.update(fresh)
-            tok["expires_at"] = time.time() + fresh.get("expires_in", 3600)
-    return tok["access_token"]
-
-
-# ----------------------------------------------------------------- OAuth: Strava
-
-@app.route("/connect/strava")
-def connect_strava():
-    q = urllib.parse.urlencode({
-        "client_id": os.environ["STRAVA_CLIENT_ID"],
-        "response_type": "code",
-        "redirect_uri": STRAVA_REDIRECT,
-        "scope": "activity:read_all",
-        "approval_prompt": "auto",
-        "state": uid(),
-    })
-    return redirect("https://www.strava.com/oauth/authorize?" + q)
-
-
-@app.route("/strava/callback")
-def strava_callback():
-    code = request.args.get("code")
-    if not code:
-        return redirect("/")
-    r = requests.post("https://www.strava.com/oauth/token", data={
-        "client_id": os.environ["STRAVA_CLIENT_ID"],
-        "client_secret": os.environ["STRAVA_CLIENT_SECRET"],
-        "code": code, "grant_type": "authorization_code",
-    }, timeout=20)
-    r.raise_for_status()
-    # locally this callback lands on a different hostname with no cookie;
-    # the shared "local" id makes the store line up anyway
-    sid = request.args.get("state") or uid()
-    TOKENS.setdefault(sid, {})["strava"] = r.json()
-    return redirect(f"{BASE_URL}/" if BASE_URL else f"http://127.0.0.1:{PORT}/")
-
-
-def strava_token() -> str | None:
-    tok = store().get("strava")
-    if not tok:
-        return None
-    if tok.get("expires_at", 0) < time.time() + 300:
-        r = requests.post("https://www.strava.com/oauth/token", data={
-            "client_id": os.environ["STRAVA_CLIENT_ID"],
-            "client_secret": os.environ["STRAVA_CLIENT_SECRET"],
-            "refresh_token": tok["refresh_token"],
-            "grant_type": "refresh_token",
-        }, timeout=20)
-        if r.ok:
-            store()["strava"] = tok = r.json()
-    return tok["access_token"]
-
-
-@app.route("/dev/seed")
-def dev_seed():
-    """Local-only shortcut: reuse the CLI's cached logins."""
-    if BASE_URL:
-        return {"error": "disabled in production"}, 404
-    import json
-    seeded = []
-    for name, path in [("spotify", ".spotify_cache"), ("strava", ".strava_cache")]:
-        p = os.path.join(HERE, path)
-        if os.path.exists(p):
-            TOKENS.setdefault("local", {})[name] = json.load(open(p))
-            seeded.append(name)
-    return {"seeded": seeded}
-
-
-# ----------------------------------------------------------------------- pages
-
-PAGE = """<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cardio Audio</title><style>
-  :root { color-scheme: light dark; }
-  body { font-family: system-ui, sans-serif; max-width: 680px; margin: 40px auto;
-         padding: 0 20px; line-height: 1.55; }
-  h1 { font-size: 27px; margin-bottom: 4px; }
-  .sub { opacity: .65; margin-top: 0; }
-  .card { border: 1px solid rgba(127,127,127,.35); border-radius: 10px;
-          padding: 18px 20px; margin: 14px 0; }
-  .ok { color: #0a9a0a; font-weight: 600; }
-  .btn { display: inline-block; background: #111; color: #fff; padding: 10px 18px;
-         border-radius: 8px; text-decoration: none; font-size: 15px; border: 0;
-         cursor: pointer; }
-  .btn.demo { background: #4a3aa7; }
-  .btn.alt { background: #fc4c02; }
-  .btn.spot { background: #1db954; }
-  label { font-size: 14px; opacity: .8; }
-  input[type=number] { width: 70px; padding: 6px; }
-  pre { background: rgba(127,127,127,.12); border-radius: 8px; padding: 14px;
-        overflow-x: auto; font-size: 12.5px; }
-  .note { font-size: 13px; opacity: .6; }
-  a { color: #2a78d6; }
-</style></head><body>
-<h1>Cardio Audio 🏃🎵</h1>
-<p class="sub">A running coach that speaks in music — it learns how you run
-and builds a Spotify playlist whose tempo locks to your footsteps.</p>
-{{ body }}
-<p class="note">How it works: your run history → a personal effort model
-(interval detection, progressive overload) → per-phase tempo/energy targets →
-songs from your own library, placed by an ML risk model of where you tend to
-surge or fade.</p>
-</body></html>"""
-
-
-def page(body):
-    return render_template_string(PAGE, body=body)
-
-
-@app.route("/health")
-def health():
-    return {"ok": True}
-
-
-@app.route("/")
-def home():
-    from markupsafe import Markup
-    st = store()
-    sp_ok, stv_ok = "spotify" in st, "strava" in st
-    b = ('<div class="card"><b>Try it now — no sign-in</b>'
-         '<p>Watch the full pipeline coach a synthetic runner and build their '
-         'playlist, exactly as it would for you.</p>'
-         '<a class="btn demo" href="/demo">Run the demo</a></div>')
-    b += '<div class="card"><b>1 · Spotify</b><br>'
-    b += ('<span class="ok">connected</span> — liked songs + heavy rotation'
-          if sp_ok else
-          '<p>Your liked songs and current favourites become the playlist pool.</p>'
-          '<a class="btn spot" href="/connect/spotify">Connect Spotify</a>')
-    b += '</div><div class="card"><b>2 · Strava</b><br>'
-    b += ('<span class="ok">connected</span> — recent runs feed the effort model'
-          if stv_ok else
-          '<p>Your recent runs teach the coach how you actually run.</p>'
-          '<a class="btn alt" href="/connect/strava">Connect Strava</a>')
-    b += '</div>'
-    if sp_ok and stv_ok:
-        b += ('<div class="card"><b>3 · Generate</b>'
-              '<form method="post" action="/generate">'
-              '<p><label>Run length (minutes): '
-              '<input type="number" name="duration" value="45" min="15" max="120">'
-              '</label> &nbsp; <label><input type="checkbox" name="dry" value="1"> '
-              'preview only</label></p>'
-              '<button class="btn" type="submit">Build my playlist</button>'
-              '<p class="note">Takes ~a minute: fetching runs, fitting your '
-              'effort model, matching songs.</p></form></div>')
-    elif CONTACT:
-        b += (f'<p class="note">Full access is invite-only while the app is in '
-              f'Spotify\'s developer mode (25-user cap) — email '
-              f'<a href="mailto:{CONTACT}">{CONTACT}</a> to be allowlisted.</p>')
-    return page(Markup(b))
-
-
-@app.route("/demo")
-def demo():
-    from markupsafe import Markup, escape
-    runs = synthetic_history(weeks=8, seed=7)
-    profile = model.fit(runs)
-    effort, cadence, dur = model.coach_target(profile)
-    segs = segment_run(effort, cadence, dur)
-    tracks = pool.build_demo_pool()
-    playlist = sequence(segs, tracks)
-
-    b = ('<div class="card"><b>Demo — a synthetic recreational runner</b>'
-         f'<p>8 weeks of simulated history → the model learned: HR '
-         f'{profile.hr_rest:.0f}–{profile.hr_max:.0f}, typical run '
-         f'{profile.typical_duration_min:.0f} min, fitness trend '
-         f'{profile.trend_per_week:+.3f} effort/week.</p>'
-         f'<p>Habitual effort → coached target for next run:</p>'
-         f'<pre>{escape(model.sparkline(profile.effort_curve))}\n'
-         f'{escape(model.sparkline(effort))}</pre></div>')
-    b += (f'<div class="card"><b>The playlist plan '
-          f'({playlist.duration_s / 60:.0f} min)</b>'
-          f'<pre>{escape(describe(playlist))}</pre>'
-          '<p class="note">Demo uses an offline song pool. With accounts '
-          'connected, these become real songs from the runner\'s own library, '
-          'and an ML risk model places favourites where they tend to surge and '
-          'calm tracks where they tend to fade.</p></div>')
-    b += '<p><a href="/">&larr; back</a></p>'
-    return page(Markup(b))
-
-
-@app.route("/generate", methods=["POST"])
-def generate():
-    from markupsafe import Markup, escape
-    sp_tok, st_tok = spotify_token(), strava_token()
-    if not (sp_tok and st_tok):
-        return redirect("/")
-    duration = float(request.form.get("duration", 45))
-    dry = bool(request.form.get("dry"))
-
-    runs = strava.fetch_runs(access_token=st_tok)
-    note = f"{len(runs)} Strava runs"
-    if len(runs) < 6:
-        runs = runs + synthetic_history(weeks=8, seed=7)
-        note += " (+ synthetic prior while history is thin)"
-    profile = model.fit(runs)
-    effort, cadence, dur = model.coach_target(profile, duration_min=duration)
-    segs = segment_run(effort, cadence, dur)
-
-    try:
-        from cardio_audio import risk
-        risk.annotate_segments(segs, [r for r in runs if r.source != "synthetic"],
-                               verbose=False)
-    except Exception:
-        pass  # risk model optional — placement falls back to plan only
-
-    sp = spotipy.Spotify(auth=sp_tok)
-    taste = spotify_client.taste_tracks(sp)
-    tracks = pool.build_real_pool(taste, segs, verbose=False)
-    playlist = sequence(segs, tracks)
-
-    lines = []
-    for p in playlist.placed:
-        m, s = divmod(int(p.cue_s), 60)
-        lines.append(f"{m:3d}:{s:02d}  [{p.segment.label:<14}] "
-                     f"{p.track.name} — {p.track.artist}")
-    cue = "\n".join(str(escape(ln)) for ln in lines)
-
-    body = (f"<div class='card'><b>Your plan</b><br>{escape(note)} · "
-            f"{len(segs)} segments · {dur:.0f} min")
-    iv = profile.intervals
-    if iv and iv.is_interval_style:
-        body += (f" · interval style: ~{iv.reps:.0f} × ({iv.work_min:.1f} min hard"
-                 f" / {iv.rest_min:.1f} min easy)")
-    body += f"</div><pre>{cue}</pre>"
-
-    if dry:
-        body += "<p>Preview only — nothing was written to Spotify.</p>"
-    else:
-        from datetime import date
-        name = f"Run Coach · {date.today():%b %d} · {dur:.0f} min"
-        url = spotify_client.create_playlist(
-            sp, name, playlist.uris,
-            "Auto-generated by cardio-audio: tuned to your predicted effort curve.")
-        body += (f"<p><a class='btn spot' href='{escape(url)}'>"
-                 f"Open in Spotify</a></p>")
-    body += "<p><a href='/'>&larr; back</a></p>"
-    return page(Markup(body))
-
-
-if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=PORT, debug=False)
+if __name__ == '__main__':
+    create_app().run(host='127.0.0.1', port=int(os.environ.get('PORT', 8080)), debug=False)

@@ -5,6 +5,27 @@ run history — when you warm up, where you habitually fade, when you kick —
 and builds a Spotify playlist whose tempo and energy *breathe* with that
 rhythm, nudging you a little harder each week.
 
+## Use the app
+
+The web app now includes persistent accounts, encrypted connections, easy-run
+and rhythm-based plans, playlist previews, explicit Spotify saving, a run journal,
+optional Strava activity linking, and post-run enjoyment/music-fit feedback.
+
+```bash
+.venv/bin/python -m pip install -r requirements-dev.txt
+.venv/bin/python -m webapp.app
+```
+
+Open **http://127.0.0.1:8080**. The demo needs no accounts. Your existing `.env`
+can supply provider credentials; the web app requests its own account consent.
+Progression is optional and off by default. Feedback is collected for future
+improvements; song-selection weights are still a documented rules baseline.
+
+- [Setup, provider access, and deployment](docs/SETUP.md)
+- [Architecture and step-by-step learning guide](docs/ARCHITECTURE.md)
+- Checks: `.venv/bin/python -m pytest`
+- Browser checks: `.venv/bin/python scripts/browser_smoke.py` (install Chromium first)
+
 ## Why
 
 If you've ever tried to get into running, you know the biggest challenge is
@@ -74,7 +95,7 @@ Useful flags: `--duration 30` (minutes), `--week 1` (next week's progression),
 
 ## Setup
 
-- **Spotify**: client id/secret in `.env` (already set). NOTE: Spotify now
+- **Spotify**: client id/secret in `.env`. NOTE: Spotify now
   requires the developer-app owner to hold an active Premium subscription —
   if `generate` returns 403, open <https://developer.spotify.com/dashboard>
   with your Premium account, create/move the app there, update `.env`, and

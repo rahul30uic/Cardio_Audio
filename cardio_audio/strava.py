@@ -97,9 +97,7 @@ def fetch_runs(limit: int = 30, access_token: str | None = None) -> list[Run]:
     Pass access_token to fetch for another athlete (web app); defaults to
     the locally cached login."""
     hdrs = {"Authorization": f"Bearer {access_token or _token()}"}
-    acts = requests.get(f"{API}/athlete/activities",
-                        params={"per_page": limit}, headers=hdrs,
-                        timeout=20).json()
+    acts = fetch_activities(hdrs["Authorization"].removeprefix("Bearer "), limit)
     runs = []
     for a in acts:
         if a.get("type") != "Run":
@@ -115,6 +113,8 @@ def fetch_runs(limit: int = 30, access_token: str | None = None) -> list[Run]:
         if "time" not in s:
             continue
         t = np.array(s["time"]["data"], float)
+        if len(t) < 2 or t[-1] <= t[0]:
+            continue
         grid = np.arange(t[0], t[-1], DT)
 
         def stream(key, scale=1.0):
@@ -129,9 +129,16 @@ def fetch_runs(limit: int = 30, access_token: str | None = None) -> list[Run]:
             speed=stream("velocity_smooth"),
             cadence=stream("cadence", scale=2.0),  # Strava cadence is per-foot
             source=f"strava:{a['id']}",
-            meta={"name": a.get("name")},
+            meta={"name": a.get("name"), "distance": a.get("distance"), "id": a["id"]},
         ))
     return sorted(runs, key=lambda r: r.start)
+
+
+def fetch_activities(access_token: str, limit: int = 30) -> list[dict]:
+    response = requests.get(f"{API}/athlete/activities", params={"per_page": limit},
+                            headers={"Authorization": f"Bearer {access_token}"}, timeout=20)
+    response.raise_for_status()
+    return [a for a in response.json() if a.get("type") == "Run"]
 
 
 if __name__ == "__main__":

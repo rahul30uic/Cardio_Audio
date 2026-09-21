@@ -4,6 +4,7 @@ durations that add up, no repeats."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import math
 
 from .music import Segment, tempo_distance
 
@@ -68,33 +69,40 @@ class Playlist:
         return sum(p.track.duration_s for p in self.placed)
 
 
+def cost_components(track: Track, seg: Segment) -> dict[str, float]:
+    """Versionable decision evidence; these are heuristic costs, not probabilities."""
+    return {
+        "tempo": W_TEMPO * tempo_distance(track.tempo, seg.bpm),
+        "energy": W_ENERGY * abs(track.energy - seg.energy),
+        "unfamiliar": 0.0 if track.familiar else W_UNFAMILIAR,
+        "on_repeat": -W_ON_REPEAT if track.on_repeat else 0.0,
+        "weak_beat": W_WEAKBEAT * max(DANCE_FLOOR - track.danceability, 0.0),
+        "valence": -W_VALENCE * (track.valence - 0.5) if seg.label in HIGH_EFFORT else 0.0,
+        "surge": -seg.surge_risk * (W_SURGE_RIDE * min(max(track.energy - seg.energy, 0.0), 0.2)
+                                    + (W_SURGE_FAV if track.on_repeat else 0.0)),
+        "fade": seg.fade_risk * (W_FADE_CALM * max(track.energy - seg.energy, 0.0)
+                                  - (W_FADE_COMFORT if track.familiar else 0.0)),
+    }
+
+
 def _cost(track: Track, seg: Segment) -> float:
-    c = (W_TEMPO * tempo_distance(track.tempo, seg.bpm)
-         + W_ENERGY * abs(track.energy - seg.energy)
-         + (0.0 if track.familiar else W_UNFAMILIAR)
-         - (W_ON_REPEAT if track.on_repeat else 0.0)
-         + W_WEAKBEAT * max(DANCE_FLOOR - track.danceability, 0.0))
-    if seg.label in HIGH_EFFORT:
-        c -= W_VALENCE * (track.valence - 0.5)
-    if seg.surge_risk > 0:
-        headroom = min(max(track.energy - seg.energy, 0.0), 0.2)
-        c -= seg.surge_risk * (W_SURGE_RIDE * headroom
-                               + (W_SURGE_FAV if track.on_repeat else 0.0))
-    if seg.fade_risk > 0:
-        c += seg.fade_risk * W_FADE_CALM * max(track.energy - seg.energy, 0.0)
-        c -= seg.fade_risk * (W_FADE_COMFORT if track.familiar else 0.0)
-    return c
+    return sum(cost_components(track, seg).values())
 
 
 def sequence(segments: list[Segment], pool: list[Track]) -> Playlist:
     """Greedy tiling: walk the run start-to-finish, at each point pick the
     best-fitting unused track for the segment we're currently inside."""
     playlist = Playlist()
+    if not segments:
+        return playlist
+    pool = [t for t in pool if t.duration_ms > 0 and t.tempo > 0
+            and all(math.isfinite(v) for v in
+                    (t.duration_ms, t.tempo, t.energy, t.danceability, t.valence))]
     used: set[str] = set()
     clock = 0.0
     total = segments[-1].end_s
 
-    while clock < total - 45.0:  # stop when within ~a fade-out of the end
+    while clock < total:  # whole songs must cover the requested run
         seg = next((s for s in segments if s.start_s <= clock < s.end_s),
                    segments[-1])
         # prefer a track that fits inside what's left of this segment, but a

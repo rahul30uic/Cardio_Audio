@@ -1,14 +1,18 @@
-# Render.com blueprint — free-tier web service for the Cardio Audio app.
-# After the first deploy, set BASE_URL to the URL Render assigns, then
-# register {BASE_URL}/callback (Spotify dashboard) and
-# {BASE_URL}/strava/callback (Strava API settings).
+# Pilot deployment with persistent SQLite. This provisions a PAID service and
+# disk if you apply it; no infrastructure is created by editing this file.
 services:
   - type: web
     name: cardio-audio
     runtime: docker
-    plan: free
+    plan: starter
     healthCheckPath: /health
+    disk:
+      name: cardio-data
+      mountPath: /var/data
+      sizeGB: 1
     envVars:
+      - key: DATABASE_PATH
+        value: /var/data/cardio.sqlite3
       - key: SPOTIFY_CLIENT_ID
         sync: false
       - key: SPOTIFY_CLIENT_SECRET
@@ -21,5 +25,7 @@ services:
         sync: false
       - key: SECRET_KEY
         generateValue: true
+      - key: TOKEN_ENCRYPTION_KEY
+        sync: false
       - key: CONTACT_EMAIL
         sync: false

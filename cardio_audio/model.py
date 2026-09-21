@@ -57,7 +57,9 @@ class RunnerProfile:
 
 
 def _run_effort(run: Run, hr_rest: float, hr_max: float) -> np.ndarray:
-    e = (run.hr - hr_rest) / (hr_max - hr_rest)
+    valid = np.isfinite(run.hr)
+    hr = np.interp(np.arange(len(run.hr)), np.flatnonzero(valid), run.hr[valid])
+    e = (hr - hr_rest) / (hr_max - hr_rest)
     return np.clip(e, 0.0, 1.1)
 
 
@@ -109,17 +111,22 @@ def fit(runs: list[Run], now: datetime | None = None) -> RunnerProfile:
         raise ValueError("need at least one run")
     now = now or datetime.now(timezone.utc)
 
-    all_hr = np.concatenate([r.hr[~np.isnan(r.hr)] for r in runs])
+    runs = [r for r in runs if len(r.hr) >= 2 and np.isfinite(r.hr).any()]
+    if not runs:
+        raise ValueError("No usable heart-rate history")
+    all_hr = np.concatenate([r.hr[np.isfinite(r.hr)] for r in runs])
     hr_rest = float(np.percentile(all_hr, 1)) - 10.0
     hr_max = float(np.percentile(all_hr, 99.5)) + 8.0
 
     curves, cadences, weights, dates, means, durs = [], [], [], [], [], []
     recipes = []
+    newest = max(r.start for r in runs)
     for r in runs:
         if np.all(np.isnan(r.hr)):
             continue
         e = _to_grid(_run_effort(r, hr_rest, hr_max))
-        age_days = max((now - r.start).total_seconds() / 86400.0, 0.0)
+        # Relative ages preserve the weighting without underflow on old exports.
+        age_days = max((newest - r.start).total_seconds() / 86400.0, 0.0)
         w = 0.5 ** (age_days / RECENCY_HALF_LIFE_DAYS)
         curves.append(e)
         weights.append(w)
@@ -129,8 +136,10 @@ def fit(runs: list[Run], now: datetime | None = None) -> RunnerProfile:
         if r.source != "synthetic":
             recipes.append(detect_intervals(e, r.duration_min))
         cad = r.cadence
-        if not np.all(np.isnan(cad)):
-            cadences.append(_to_grid(np.nan_to_num(cad, nan=float(np.nanmean(cad)))))
+        valid_cad = np.isfinite(cad) & (cad > 0)
+        if valid_cad.any():
+            clean = np.interp(np.arange(len(cad)), np.flatnonzero(valid_cad), cad[valid_cad])
+            cadences.append(_to_grid(clean))
 
     curves = np.array(curves)
     weights = np.array(weights)

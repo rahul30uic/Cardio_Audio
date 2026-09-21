@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#163e36">
+  <title>{% block title %}Cardio Audio · Find your running rhythm{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</head>
+<body>
+<a class="skip-link" href="#main">Skip to content</a>
+<header class="nav"><a class="brand" href="{{ url_for('home') }}"><span class="brand-icon" aria-hidden="true">∿</span> cardio<span>audio</span></a>
+<nav aria-label="Main navigation"><a href="{{ url_for('home') }}">Your next run</a><a href="{{ url_for('history') }}">Run journal</a><a class="nav-demo" href="{{ url_for('demo') }}">Try a demo ↗</a></nav></header>
+<main id="main">
+{% for category, message in get_flashed_messages(with_categories=true) %}<div class="notice {{ category }}" role="status">{{ message }}</div>{% endfor %}
+{% block content %}{% endblock %}
+</main>
+<footer><a class="brand" href="{{ url_for('home') }}">cardio<span>audio</span></a><p>More good runs. One song at a time.</p><a href="{{ url_for('privacy') }}">Your data & privacy</a></footer>
+</body></html>

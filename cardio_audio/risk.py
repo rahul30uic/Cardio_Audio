@@ -71,6 +71,8 @@ def risk_curves(runs: list[Run], model_path: str = MODEL_PATH,
             surge[b] = proba[m, 2].mean()
 
     def _norm(v: np.ndarray) -> np.ndarray:
+        if not np.isfinite(v).any():
+            return np.zeros_like(v)
         v = np.where(np.isnan(v), np.nanmean(v), v)
         v = np.convolve(np.pad(v, 1, mode="edge"), [0.25, 0.5, 0.25],
                         mode="valid")  # light smoothing

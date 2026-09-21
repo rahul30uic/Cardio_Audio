@@ -1,3 +1,24 @@
+# Current release — September 2026
+
+The usable pilot now includes persistent SQLite accounts, encrypted OAuth tokens,
+validated provider state, CSRF protection, a mobile-friendly planning UI, explicit
+preview/save flow, easy/rhythm intentions with opt-in progression, run history,
+manual or Strava-linked feedback, decision snapshots, automated tests and CI.
+Spotify playlist calls use the 2026 endpoints. Tests and demo browser checks run
+without provider credentials. Live provider consent and publication still need
+an account-holder verification; no hosted deployment has been performed.
+
+See [setup](docs/SETUP.md) and [architecture](docs/ARCHITECTURE.md) for current
+behavior. The Render blueprint now requires a paid persistent disk; it has not
+been applied. Music weights remain hand-tuned, and feedback does not yet retrain
+a ranker. The model benchmarks below are historical reports, not newly rerun
+experiments or proof of effects on mileage/enjoyment.
+
+---
+
+The following is an archived development log. Its old setup steps, quotas, and
+statements about absent tests/Git/session persistence are superseded above.
+
 # Cardio Audio — Project Status
 
 *Updated: Jul 12, 2026*

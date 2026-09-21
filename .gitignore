@@ -7,6 +7,10 @@
 .venv/
 __pycache__/
 *.pyc
+.pytest_cache/
+instance/
+*.sqlite3*
+artifacts/
 .DS_Store
 
 # large derived dataset (184 MB — over GitHub's 100 MB limit; rebuild with
