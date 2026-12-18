@@ -2,15 +2,36 @@
 {% block content %}
 {% set ready = connections.spotify and connections.strava %}
 <header class="planner-intro" id="planner">
-  <h1>Plan your <em>next run.</em></h1>
-  <p>Match your Spotify music to your Strava runs.</p>
+  <div class="intro-copy">
+    <h1>Find your<br>running <em>rhythm.</em></h1>
+    <p>Your Spotify favorites, paced to your Strava runs.</p>
+  </div>
+  <img class="run-route" src="{{ url_for('static', filename='run-route.svg') }}" alt="">
 </header>
 <div class="planner-grid">
   <section class="card connections">
-    <h2>Connect your accounts</h2>
-    {% for provider, title, description in [('spotify', 'Spotify', 'Liked songs and top tracks'), ('strava', 'Strava', 'Recent runs with heart-rate data')] %}
+    <h2><span class="step-number">1</span> Connect your accounts</h2>
+    {% for provider, title, description in [('spotify', 'Spotify', 'Liked songs and top tracks'), ('strava', 'Strava', 'Runs with heart-rate data')] %}
     <div class="connection">
-      <div><strong>{{ title }}</strong><small>{{ description }}</small></div>
+      <div class="service">
+        {% if provider == 'spotify' %}
+        <svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34">
+          <circle cx="17" cy="17" r="17" fill="#1ed760"/>
+          <g stroke="#10342b" stroke-linecap="round" fill="none">
+            <path d="M7 12q11-3.8 20 1.2" stroke-width="3"/>
+            <path d="M8.5 17.4q9-3.1 17 1.2" stroke-width="2.5"/>
+            <path d="M10 22.5q7-2.4 14 1" stroke-width="2.2"/>
+          </g>
+        </svg>
+        {% else %}
+        <svg aria-hidden="true" width="34" height="34" viewBox="0 0 34 34">
+          <circle cx="17" cy="17" r="17" fill="#fc4c02"/>
+          <path d="M5.7 20 13.6 4.5 21.4 20H17l-3.4-7.1-3.5 7.1z" fill="white"/>
+          <path d="m17 20 4.5 9 4.6-9h-3.2l-1.4 3-1.5-3z" fill="#ffcab0"/>
+        </svg>
+        {% endif %}
+        <div><strong>{{ title }}</strong><small>{{ description }}</small></div>
+      </div>
       {% if connections[provider] %}
       <form method="post" action="{{ url_for('disconnect', provider=provider) }}">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
@@ -35,7 +56,7 @@
     {% endif %}
   </section>
   <section class="card run-settings">
-    <h2>Run settings</h2>
+    <h2><span class="step-number">2</span> Plan your run</h2>
     <form method="post" action="{{ url_for('generate') }}" data-busy="Building your playlist…">
       <fieldset class="form-body"{% if not ready %} disabled{% endif %}>
         {% include '_form.html' %}

@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 252" fill="none">
+  <defs>
+    <linearGradient id="haze" x1="0" x2="1">
+      <stop stop-color="#eff1e3"/>
+      <stop offset=".49" stop-color="#eff1e3" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sun" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#f4946c"/><stop offset="1" stop-color="#ffc294"/>
+    </linearGradient>
+    <linearGradient id="meadow" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#b2ca92"/><stop offset="1" stop-color="#8db48d"/>
+    </linearGradient>
+    <path id="pine" d="M-1 0v-9l-11 2 7-14-5 2 7-15-4 2L0-54 7-32l-4-2 7 15-5-2 7 14L1-9v9z"/>
+    <g id="grove">
+      <use href="#pine" transform="translate(0 0) scale(.47)"/>
+      <use href="#pine" transform="translate(8 2) scale(.78)"/>
+      <use href="#pine" transform="translate(19 0) scale(.58)"/>
+      <use href="#pine" transform="translate(26 1) scale(.39)"/>
+    </g>
+    <path id="grass" d="m0 0-3-5m5 4 1-7m1 7 3-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".63" numOctaves="3" stitchTiles="stitch"/>
+    </filter>
+  </defs>
+  <circle cx="536" cy="85" r="57" fill="url(#sun)"/>
+  <path fill="#fffcf0" d="M242 68q6-6 24-6 10-16 28-5 15-5 23 5 21 0 27 6zm342-18q7-5 24-6 9-14 26-6 16-19 33 3 16-1 21 5l28 4zm-131 35q7-5 22-6 17-14 34 1 18-1 27 5z"/>
+  <g stroke="#396252" stroke-width="1.7" stroke-linecap="round">
+    <path d="M358 36q6-1 10 5 2-5 9-7m-3 17q4 0 7 3 2-4 7-5m-48 1q4-1 7 3 2-4 7-5"/>
+  </g>
+  <!-- Successive ridgelines and the tree line give the route its depth. -->
+  <path fill="#d0dcc1" d="M60 165Q150 144 203 116T296 99Q334 103 370 93T424 80Q461 78 507 106T626 99Q697 74 760 78V252H60Z"/>
+  <path fill="#aec8ac" d="M236 162C335 143 379 109 441 112S492 142 594 91Q620 76 655 83T760 53V252H236Z"/>
+  <path fill="#88ad93" d="M219 174C327 99 355 122 430 139S547 136 619 111 726 74 760 89V252H219Z"/>
+  <path fill="#698f79" d="M441 164C543 121 604 131 664 111S722 99 760 86V252H441Z"/>
+  <g fill="#698f79">
+    <use href="#grove" transform="translate(604 128) scale(.47)"/>
+    <use href="#grove" transform="translate(620 123) scale(.38)"/>
+    <use href="#grove" transform="translate(659 116) scale(.65)"/>
+    <use href="#grove" transform="translate(680 110) scale(.44)"/>
+    <use href="#grove" transform="translate(705 108) scale(.8)"/>
+  </g>
+  <path fill="#c3d5a7" d="M0 178C151 107 247 115 324 134S481 169 579 151L760 190V252H0Z"/>
+  <path fill="url(#meadow)" d="M0 225C95 192 209 196 305 178S441 161 526 144 659 139 760 172V252H0Z"/>
+  <path fill="#77a180" d="M0 252C195 176 207 202 340 199S544 163 657 177L760 202V252Z"/>
+  <path fill="#5d8c71" d="M376 252Q469 195 551 191T760 157V252Z"/>
+  <path fill="#fdf4d8" d="M535 125C603 129 622 141 531 150S365 155 345 164C322 174 485 167 473 196 465 216 362 223 316 252H150C232 206 415 202 424 191S283 179 318 161C346 146 475 154 538 145S586 132 535 125Z"/>
+  <path stroke="#bf9969" stroke-width="1.7" stroke-dasharray="8 9" d="M228 255C327 211 446 214 449 193S300 179 332 163C355 152 483 153 534 148S608 133 540 126"/>
+  <g fill="#456f5b">
+    <use href="#grove" transform="translate(217 182) scale(1.12)"/>
+    <use href="#grove" transform="translate(255 176) scale(.7)"/>
+    <use href="#grove" transform="translate(570 190) scale(.93)"/>
+    <use href="#grove" transform="translate(597 183) scale(1.5)"/>
+    <use href="#grove" transform="translate(642 177) scale(1.04)"/>
+    <use href="#grove" transform="translate(678 166) scale(1.6)"/>
+    <use href="#pine" transform="translate(747 163) scale(2.2)"/>
+  </g>
+  <path fill="#35634f" d="M0 229Q121 149 246 182T304 193Q194 204 108 252H0ZM420 252Q521 195 594 189T760 136V252Z"/>
+  <g fill="#204e42">
+    <use href="#pine" transform="translate(654 226) scale(1.65)"/>
+    <use href="#pine" transform="translate(690 217) scale(2.42)"/>
+    <use href="#pine" transform="translate(722 224) scale(1.55)"/>
+    <use href="#pine" transform="translate(756 222) scale(2.8)"/>
+    <path d="M521 252Q612 215 663 212T760 185V252Z"/>
+  </g>
+  <g color="#b4ca95">
+    <use href="#grass" x="558" y="214"/><use href="#grass" x="577" y="219"/>
+    <use href="#grass" x="629" y="203"/><use href="#grass" x="489" y="240"/>
+    <use href="#grass" x="196" y="201"/><use href="#grass" x="179" y="208"/>
+  </g>
+  <g fill="#f8c087"><circle cx="524" cy="231" r="2"/><circle cx="531" cy="225" r="1.7"/><circle cx="599" cy="210" r="2"/><circle cx="604" cy="215" r="1.6"/></g>
+  <path fill="url(#haze)" d="M0 0h760v252H0z"/>
+  <path filter="url(#grain)" opacity=".095" d="M0 0h760v252H0z"/>
+  <!-- A pulse marks the bend in the running route. -->
+  <ellipse cx="416" cy="154" rx="13" ry="3.5" fill="#234d3d" opacity=".27"/>
+  <path d="M416 152C409 144 385 126 385 106a31 31 0 0 1 62 0c0 20-24 38-31 46Z" fill="#f68e67" stroke="#fff8e9" stroke-width="3"/>
+  <path d="M398 106h9l6-13 7 26 6-13h8" stroke="#20483b" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

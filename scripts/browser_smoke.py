@@ -37,6 +37,9 @@ def main():
                     page.on('pageerror', lambda error: errors.append(str(error)))
                     page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
                     page.goto(f'http://127.0.0.1:{server.server_port}')
+                    route = page.locator('.run-route')
+                    assert route.is_visible() and route.evaluate('img => img.naturalWidth > 0')
+                    assert page.locator('.planner-intro').bounding_box()['height'] <= 280
                     page.screenshot(path=str(artifacts/f'{name}-home.png'), full_page=True)
                     assert page.get_by_role('button', name='Preview my playlist').is_disabled()
                     assert page.get_by_role('link', name='Connect Spotify').bounding_box()['y'] < viewport['height']

@@ -10,7 +10,7 @@
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="nav"><a class="brand" href="{{ url_for('home') }}"><span class="brand-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 22 22"><path d="M1 11h4l3-7 5 14 3-7h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span> cardio<span>audio</span></a>
-<nav aria-label="Main navigation">{% if request.endpoint != 'home' %}<a href="{{ url_for('home') }}">Your next run</a>{% endif %}<a href="{{ url_for('history') }}">Run journal</a><a class="nav-demo" href="{{ url_for('demo') }}">Try the demo ↗</a></nav></header>
+<nav aria-label="Main navigation">{% if request.endpoint != 'home' %}<a href="{{ url_for('home') }}">Your next run</a>{% endif %}<a href="{{ url_for('history') }}">Run journal</a><a class="nav-demo" href="{{ url_for('demo') }}"><svg aria-hidden="true" width="12" height="14" viewBox="0 0 12 14"><path d="M1 1 11 7 1 13Z" fill="currentColor"/></svg>Try the demo</a></nav></header>
 <main id="main">
 {% for category, message in get_flashed_messages(with_categories=true) %}<div class="notice {{ category }}" role="status">{{ message }}</div>{% endfor %}
 {% block content %}{% endblock %}
