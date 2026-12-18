@@ -13,6 +13,7 @@
 <nav aria-label="Main navigation"><a href="{{ url_for('home') }}">Your next run</a><a href="{{ url_for('history') }}">Run journal</a><a class="nav-demo" href="{{ url_for('demo') }}">Try a demo ↗</a></nav></header>
 <main id="main">
 {% for category, message in get_flashed_messages(with_categories=true) %}<div class="notice {{ category }}" role="status">{{ message }}</div>{% endfor %}
+{% if config.TEMPORARY_STORAGE %}<div class="notice">This free server clears connections and run history when it sleeps or restarts. Playlists saved to Spotify stay in your library.</div>{% endif %}
 {% block content %}{% endblock %}
 </main>
 <footer><a class="brand" href="{{ url_for('home') }}">cardio<span>audio</span></a><p>More good runs. One song at a time.</p><a href="{{ url_for('privacy') }}">Your data & privacy</a></footer>

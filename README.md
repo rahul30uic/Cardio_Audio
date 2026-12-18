@@ -2,7 +2,11 @@
 
 ## Use the app
 
-The web app now includes persistent accounts, encrypted connections, easy-run
+[Open Cardio Audio](https://cardio-audio.onrender.com/) or [try the demo](https://cardio-audio.onrender.com/demo).
+The free host clears connections, plans and feedback when it sleeps or restarts.
+Playlists saved to Spotify remain there. Local SQLite installations retain history.
+
+The web app includes encrypted connections, easy-run
 and rhythm-based plans, playlist previews, explicit Spotify saving, a run journal,
 optional Strava activity linking, and post-run enjoyment/music-fit feedback.
 

@@ -8,6 +8,7 @@ import secrets
 import sqlite3
 import sys
 import time
+from urllib.parse import urlsplit
 
 import requests
 import spotipy
@@ -27,8 +28,9 @@ def create_app(config=None):
     load_dotenv(ROOT / '.env')
     app = Flask(__name__)
     app.config.from_mapping(
-        DATABASE=os.environ.get('DATABASE_PATH', str(ROOT / 'instance' / 'cardio.sqlite3')),
-        BASE_URL=os.environ.get('BASE_URL', '').rstrip('/'),
+        DATABASE=os.environ.get('DATABASE_PATH') or str(ROOT / 'instance' / 'cardio.sqlite3'),
+        BASE_URL=os.environ.get('BASE_URL', '').strip() or os.environ.get('RENDER_EXTERNAL_URL', ''),
+        TEMPORARY_STORAGE=os.environ.get('RENDER') == 'true' and not os.environ.get('DATABASE_PATH'),
         SECRET_KEY=os.environ.get('SECRET_KEY'),
         TOKEN_ENCRYPTION_KEY=os.environ.get('TOKEN_ENCRYPTION_KEY'),
         CONTACT_EMAIL=os.environ.get('CONTACT_EMAIL', ''),
@@ -42,14 +44,20 @@ def create_app(config=None):
             app.config[name] = os.environ.get(name)
     if config:
         app.config.update(config)
-    public = app.config['BASE_URL']
+    # Never derive OAuth destinations from a request's Host or proxy headers.
+    public = app.config['BASE_URL'].strip().rstrip('/')
+    if os.environ.get('RENDER') == 'true' and not public:
+        raise ValueError('Render requires RENDER_EXTERNAL_URL or BASE_URL')
     if public:
-        if not public.startswith('https://'):
-            raise ValueError('BASE_URL must use HTTPS for a hosted installation')
-        if not app.config['SECRET_KEY'] or not app.config['TOKEN_ENCRYPTION_KEY']:
+        origin = urlsplit(public)
+        if (origin.scheme != 'https' or not origin.hostname or origin.username is not None
+                or origin.path or origin.query or origin.fragment):
+            raise ValueError('BASE_URL must be an HTTPS origin without a path')
+    if not app.config['SECRET_KEY'] or not app.config['TOKEN_ENCRYPTION_KEY']:
+        if public and not app.config['TEMPORARY_STORAGE']:
             raise ValueError('Hosted installations require SECRET_KEY and TOKEN_ENCRYPTION_KEY')
-    elif not app.config['SECRET_KEY'] or not app.config['TOKEN_ENCRYPTION_KEY']:
-        # Stable local keys survive restarts. Never commit or print them.
+        # On Render Free, generated keys last only as long as the temporary DB.
+        # Never commit or print them. Persistent hosts supply keys separately.
         keyfile = Path(app.config['DATABASE']).parent / 'local-keys.json'
         keyfile.parent.mkdir(parents=True, exist_ok=True)
         try:
@@ -64,6 +72,7 @@ def create_app(config=None):
         for name, value in keys.items():
             if not app.config[name]:
                 app.config[name] = value
+    app.config['BASE_URL'] = public
     app.config['PUBLIC_URL'] = public or f"http://127.0.0.1:{os.environ.get('PORT', '8080')}"
     app.config['SESSION_COOKIE_SECURE'] = bool(public)
     app.extensions['store'] = Store(app.config['DATABASE'], app.config['TOKEN_ENCRYPTION_KEY'])
@@ -114,7 +123,7 @@ def create_app(config=None):
     def health():
         with auth.store().connect() as db:
             db.execute('SELECT 1')
-        return {'ok': True}
+        return {'ok': True, 'revision': os.environ.get('RENDER_GIT_COMMIT', '')[:12]}
 
     @app.get('/')
     def home():

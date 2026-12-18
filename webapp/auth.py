@@ -85,6 +85,19 @@ def connect(provider):
               'redirect_uri': current_app.config['PUBLIC_URL'] + callback, 'scope': scope}
     if provider == 'strava':
         params['approval_prompt'] = 'auto'
+        if current_app.config['BASE_URL']:
+            # Strava returns a raw JSON error before login for an unregistered
+            # domain. Check without browser cookies or the user's OAuth state.
+            try:
+                probe = requests.get(endpoint, params={**params, 'state': 'callback-check'},
+                                     allow_redirects=False, timeout=4)
+                if probe.status_code == 400 and 'redirect_uri' in probe.text:
+                    session.pop('oauth_strava', None)
+                    flash('Strava has not approved this site’s callback domain yet. '
+                          'You can still plan with Spotify and log runs manually.', 'notice')
+                    return redirect(url_for('home'))
+            except requests.RequestException:
+                pass  # A failed probe should not block the browser's own request.
     return redirect(endpoint + '?' + urlencode(params))
 
 

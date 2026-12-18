@@ -254,3 +254,72 @@ def test_production_cookie_security(tmp_path):
     response = app.test_client().get('/', base_url='https://example.com')
     cookie = response.headers['Set-Cookie']
     assert 'Secure' in cookie and 'HttpOnly' in cookie and 'SameSite=Lax' in cookie
+
+
+@pytest.fixture
+def render_app(tmp_path, monkeypatch):
+    monkeypatch.setenv('RENDER', 'true')
+    monkeypatch.setenv('RENDER_EXTERNAL_URL', 'https://cardio-audio.onrender.com/')
+    monkeypatch.setenv('BASE_URL', '')
+    monkeypatch.delenv('DATABASE_PATH', raising=False)
+    return create_app({'TESTING': True, 'DATABASE': str(tmp_path/'free.sqlite3'),
+                       'SECRET_KEY': None, 'TOKEN_ENCRYPTION_KEY': None,
+                       'SPOTIFY_CLIENT_ID': 'example-id', 'SPOTIFY_CLIENT_SECRET': 'example-secret',
+                       'STRAVA_CLIENT_ID': 'example-id', 'STRAVA_CLIENT_SECRET': 'example-secret'})
+
+
+def test_free_render_callbacks_and_encryption(render_app, monkeypatch):
+    client = render_app.test_client()
+    uid = account(render_app, client)
+    assert b'clears connections' in client.get('/').data
+    assert 'Secure' in client.get('/connect/spotify').headers['Set-Cookie']
+    probe = Mock(return_value=Mock(status_code=302))
+    monkeypatch.setattr(auth.requests, 'get', probe)
+    for provider, callback in [('spotify', '/callback'), ('strava', '/strava/callback')]:
+        response = client.get('/connect/'+provider, headers={'X-Forwarded-Host': 'example.invalid'})
+        params = parse_qs(urlparse(response.location).query)
+        assert params['redirect_uri'] == ['https://cardio-audio.onrender.com'+callback]
+    assert probe.call_args.kwargs['params']['state'] != params['state'][0]
+    assert not probe.call_args.kwargs['allow_redirects']
+    restarted = create_app({'DATABASE': render_app.config['DATABASE'],
+                            'SECRET_KEY': None, 'TOKEN_ENCRYPTION_KEY': None})
+    assert restarted.extensions['store'].token(uid, 'spotify')['access_token'] == 'secret-access'
+
+
+def test_strava_domain_error_keeps_spotify_available(render_app, monkeypatch):
+    client = render_app.test_client()
+    account(render_app, client)
+    monkeypatch.setattr(auth.requests, 'get', Mock(return_value=Mock(status_code=400, text='redirect_uri')))
+    response = client.get('/connect/strava', follow_redirects=True)
+    assert b'callback domain' in response.data and b'Preview my playlist' in response.data
+    with client.session_transaction() as browser:
+        assert 'oauth_strava' not in browser
+
+
+def test_render_never_falls_back_to_localhost(monkeypatch):
+    monkeypatch.setenv('RENDER', 'true')
+    monkeypatch.setenv('RENDER_EXTERNAL_URL', '')
+    with pytest.raises(ValueError, match='RENDER_EXTERNAL_URL'):
+        create_app({'BASE_URL': ''})
+
+
+def test_spotify_only_plan_from_library_to_private_playlist(app, client, monkeypatch):
+    account(app, client)
+    sp = Mock()
+    songs = [{'track': {'id': str(i), 'name': f'Track {i}', 'artists': [{'name': f'Artist {i}'}],
+                        'duration_ms': 210000}} for i in range(12)]
+    sp.current_user_saved_tracks.side_effect = [{'items': songs}, {'items': []}]
+    sp.current_user_top_tracks.return_value = {'items': []}
+    sp._post.return_value = {'id': 'test-playlist'}
+    monkeypatch.setattr(auth, 'spotify', lambda token: sp)
+    monkeypatch.setattr(planning.pool.recco, 'audio_features',
+                        lambda ids: {i: {'tempo': 160, 'energy': .55} for i in ids})
+    monkeypatch.setattr(planning.pool.recco, 'recommend', lambda *args, **kwargs: [])
+    result = client.post('/generate', data=form(client, duration='30', intent='easy',
+                                                request_key='spotify-only-request-123'))
+    page = client.get(result.location)
+    assert b'Save to Spotify' in page.data and b'From your library' in page.data
+    sp._post.assert_not_called()
+    client.post(result.location+'/publish', data=form(client))
+    assert sp._post.call_args.kwargs['payload']['public'] is False
+    assert len(sp._put.call_args.kwargs['payload']['uris']) >= 9

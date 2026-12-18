@@ -1,18 +1,12 @@
-# Pilot deployment with persistent SQLite. This provisions a PAID service and
-# disk if you apply it; no infrastructure is created by editing this file.
+# Free, single-instance pilot. SQLite and generated keys are temporary.
+# Render supplies RENDER_EXTERNAL_URL. Register callbacks per docs/SETUP.md.
 services:
   - type: web
     name: cardio-audio
     runtime: docker
-    plan: starter
+    plan: free
     healthCheckPath: /health
-    disk:
-      name: cardio-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
-      - key: DATABASE_PATH
-        value: /var/data/cardio.sqlite3
       - key: SPOTIFY_CLIENT_ID
         sync: false
       - key: SPOTIFY_CLIENT_SECRET
@@ -21,11 +15,7 @@ services:
         sync: false
       - key: STRAVA_CLIENT_SECRET
         sync: false
-      - key: BASE_URL
-        sync: false
       - key: SECRET_KEY
         generateValue: true
-      - key: TOKEN_ENCRYPTION_KEY
-        sync: false
       - key: CONTACT_EMAIL
         sync: false

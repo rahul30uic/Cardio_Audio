@@ -7,6 +7,6 @@ COPY webapp/ webapp/
 COPY data/pace_model_balanced.pkl data/pace_model_balanced.pkl
 ENV PORT=8080
 EXPOSE 8080
-# Single host and persistent SQLite. Threads allow other visitors to browse
+# Single host with SQLite. Threads allow other visitors to browse
 # while a plan waits on providers. See docs/SETUP.md before provisioning.
 CMD ["sh", "-c", "exec gunicorn --workers 1 --threads 4 --bind 0.0.0.0:${PORT} --timeout 300 'webapp.app:create_app()'"]

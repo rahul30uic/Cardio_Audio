@@ -10,8 +10,9 @@
 {% for provider, title, description in [('spotify', 'Spotify', 'Your liked songs and current favorites'), ('strava', 'Strava', 'Optional · your recent running rhythm')] %}
 <div class="connection"><div><strong>{{ title }}</strong><small>{{ description }}</small></div>
 {% if connections[provider] %}<span class="connected">Connected</span><form method="post" action="{{ url_for('disconnect', provider=provider) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="link-button" type="submit">Disconnect</button></form>
+{% elif provider == 'strava' and not user.spotify_id %}<small>Connect Spotify first</small>
 {% else %}<a class="button secondary small" href="{{ url_for('auth.connect', provider=provider) }}">Connect {{ title }} ↗</a>{% endif %}</div>
-{% endfor %}<small>Without heart-rate history, start with a gentle starter profile.</small>
+{% endfor %}<small>You can plan with Spotify alone. Without heart-rate history, we use a starter profile.{% if contact and not connections.spotify %} Spotify access is by invitation. <a href="mailto:{{ contact }}">Request access</a>.{% endif %}</small>
 {% if user.spotify_id %}<form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="link-button" type="submit">Sign out on this browser</button></form>{% endif %}
 </aside>
 <section class="card"><span class="step">02 / SET YOUR INTENTION</span><h3>A run that meets you where you are.</h3>

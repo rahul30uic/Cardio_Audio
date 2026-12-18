@@ -56,7 +56,28 @@ app preserves accounts, connections, plans, and feedback. OAuth tokens use
 Fernet authenticated encryption. Keep the encryption key with your backup
 process, separate from database backups; losing it requires reconnecting accounts.
 
-For a hosted installation, set:
+### Free Render pilot
+
+The blueprint uses a single free web service, without a purchased disk or database.
+Use the existing service and deploy from `main`. Leave `DATABASE_PATH` unset.
+The app uses [Render's HTTPS origin](https://render.com/docs/environment-variables)
+when `BASE_URL` is empty. Supply the Spotify and Strava client IDs and secrets
+as environment variables. A custom domain requires an explicit HTTPS `BASE_URL`.
+
+- In [Spotify](https://developer.spotify.com/dashboard), add the exact redirect
+  URI `https://cardio-audio.onrender.com/callback`. Keep any local redirect you use.
+- In [Strava](https://www.strava.com/settings/api), set Authorization Callback
+  Domain to `cardio-audio.onrender.com` without the scheme or path.
+- Open the app on the registered domain. Connect Spotify first. Strava is optional.
+
+Missing keys are generated with the temporary SQLite file. [Render Free](https://render.com/docs/free)
+clears both on sleep, restart or redeploy. Users must reconnect and cannot recover
+old journals after a reset. Playlists already published to Spotify remain there.
+Check Render's included usage limits before deploying and avoid paid upgrades.
+
+### Persistent installation
+
+For a host with persistent storage, set:
 
 - `BASE_URL`: the public HTTPS origin.
 - `SECRET_KEY`: a stable random secret for signed browser sessions.
@@ -78,9 +99,6 @@ Run with:
 .venv/bin/gunicorn --workers 1 --threads 4 --timeout 300 'webapp.app:create_app()'
 ```
 
-`render.yaml` describes a **paid** starter service with a persistent disk. It has
-not been deployed. Render's free web service does not preserve SQLite through
-restarts/deploys. See [Render persistent disks](https://render.com/docs/disks).
 Keep this SQLite deployment on one host. Multiple hosts need a shared database
 and a coordinated job queue. Plan generation is synchronous in this pilot;
 provider outages and rate limits can delay it. Browser forms show a waiting
