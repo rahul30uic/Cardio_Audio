@@ -58,10 +58,10 @@
 }
 @media(max-width:900px){.stats{grid-template-columns:repeat(3,1fr);gap:12px;padding:22px}.stats>div{display:block}.stats span{display:block}.stats p{grid-column:1/-1;border:0;padding:10px 0 0;border-top:1px solid #cbd6c3}.planner-grid{grid-template-columns:1fr 1.4fr}.choice-grid{grid-template-columns:1fr}.card{padding:23px}.plan-grid{gap:22px}}@media(max-width:640px){.nav,main,footer{padding-left:20px;padding-right:20px}.nav{height:66px;gap:12px}.brand{font-size:20px}.brand-icon{display:none}nav{gap:15px}nav a{font-size:11px}nav:has(a:nth-child(3)) .nav-demo{display:none}
 .nav-demo{padding:7px 10px}
-.planner-intro{display:block;min-height:0;margin:0 0 18px;padding:22px 22px 0;border-radius:16px}
+.planner-intro{display:block;min-height:0;margin:0 0 18px;padding:18px 22px 0;border-radius:16px}
 .planner-intro h1{font-size:clamp(33px,9.4vw,42px);line-height:1.03;margin-bottom:9px}
 .planner-intro p{font-size:13px;max-width:100%}
-.run-route{position:relative;display:block;width:calc(100% + 44px);height:clamp(96px,29vw,164px);margin:-4px -22px 0;object-position:85% 28%;mask-image:linear-gradient(transparent,#000 9%)}
+.run-route{position:relative;display:block;width:calc(100% + 44px);height:clamp(96px,27vw,164px);margin:-4px -22px 0;object-position:85% 28%;mask-image:linear-gradient(transparent,#000 9%)}
 .planner-grid h2{font-size:20px;gap:9px;margin-bottom:16px}
 .service{gap:9px}
 .service svg{width:28px;height:28px}
