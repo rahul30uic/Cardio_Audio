@@ -1,8 +1,8 @@
 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 <input type="hidden" name="request_key" value="{{ request_key }}">
-<div class="field"><label for="duration">How long are you heading out?</label><div class="input-unit"><input id="duration" type="number" name="duration" value="30" min="15" max="120" step="1" required><span>minutes</span></div><small>15–120 minutes. You choose the distance and pace.</small></div>
-<fieldset><legend>What kind of run feels right?</legend><div class="choice-grid">
+<div class="field"><label for="duration">Run duration</label><div class="input-unit"><input id="duration" type="number" name="duration" value="30" min="15" max="120" step="1" required><span>minutes</span></div><small>15–120 minutes</small></div>
+<fieldset><legend>Running style</legend><div class="choice-grid">
 <label class="choice"><input type="radio" name="intent" value="easy" checked><span><strong>Keep it easy</strong><small>Calmer music, room to settle in.</small></span></label>
 <label class="choice"><input type="radio" name="intent" value="rhythm"><span><strong>Follow my rhythm</strong><small>Music for your usual pushes and recoveries.</small></span></label>
 </div></fieldset>
-<label class="check progression"><input type="checkbox" name="progression" value="1"><span>Add a little encouragement<small>Gently lift the pushes in “Follow my rhythm.” Always optional.</small></span></label>
+<label class="check progression"><input type="checkbox" name="progression" value="1"><span>Add a little intensity to faster sections</span></label>

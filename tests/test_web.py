@@ -21,9 +21,17 @@ def account(app, client):
     return uid
 
 
-def real_plan(app, client, monkeypatch):
+def connected_account(app, client):
     uid = account(app, client)
+    app.extensions['store'].save_token(uid, 'strava', {
+        'access_token': 'test-activity-token', 'expires_at': time.time() + 3600})
+    return uid
+
+
+def real_plan(app, client, monkeypatch):
+    uid = connected_account(app, client)
     payload = planning.build_plan(30, 'easy', False, demo=True)
+    payload['history_runs'] = 3
     monkeypatch.setattr(planning, 'build_plan', lambda *args, **kwargs: payload)
     response = client.post('/generate', data=form(client, duration='30', intent='easy', request_key='real-request-key-12345'))
     return uid, response.location
@@ -47,7 +55,7 @@ def test_full_demo_feedback_and_history(client):
     assert b'&lt;script&gt;' in response.data
     assert b'<script>alert(1)</script>' not in response.data
     assert b'2.5 mi' in client.get('/history').data
-    assert b'<strong>0</strong><span>runs logged' in client.get('/').data
+    assert b'runs logged' not in client.get('/').data
 
 
 def test_csrf_and_session_isolation(app, client):
@@ -286,12 +294,13 @@ def test_free_render_callbacks_and_encryption(render_app, monkeypatch):
     assert restarted.extensions['store'].token(uid, 'spotify')['access_token'] == 'secret-access'
 
 
-def test_strava_domain_error_keeps_spotify_available(render_app, monkeypatch):
+def test_strava_domain_error_keeps_demo_available(render_app, monkeypatch):
     client = render_app.test_client()
     account(render_app, client)
     monkeypatch.setattr(auth.requests, 'get', Mock(return_value=Mock(status_code=400, text='redirect_uri')))
     response = client.get('/connect/strava', follow_redirects=True)
-    assert b'callback domain' in response.data and b'Preview my playlist' in response.data
+    assert b'callback domain' in response.data and b'Try the demo' in response.data
+    assert b'class="form-body" disabled' in response.data
     with client.session_transaction() as browser:
         assert 'oauth_strava' not in browser
 
@@ -303,8 +312,14 @@ def test_render_never_falls_back_to_localhost(monkeypatch):
         create_app({'BASE_URL': ''})
 
 
-def test_spotify_only_plan_from_library_to_private_playlist(app, client, monkeypatch):
-    account(app, client)
+def test_strava_and_spotify_from_library_to_private_playlist(app, client, monkeypatch):
+    connected_account(app, client)
+    from cardio_audio.runs import synthetic_history
+    runs = synthetic_history(weeks=1)
+    for i, run in enumerate(runs):
+        run.source = f'strava:{i}'
+    fetch = Mock(return_value=runs)
+    monkeypatch.setattr(planning.strava, 'fetch_runs', fetch)
     sp = Mock()
     songs = [{'track': {'id': str(i), 'name': f'Track {i}', 'artists': [{'name': f'Artist {i}'}],
                         'duration_ms': 210000}} for i in range(12)]
@@ -316,10 +331,48 @@ def test_spotify_only_plan_from_library_to_private_playlist(app, client, monkeyp
                         lambda ids: {i: {'tempo': 160, 'energy': .55} for i in ids})
     monkeypatch.setattr(planning.pool.recco, 'recommend', lambda *args, **kwargs: [])
     result = client.post('/generate', data=form(client, duration='30', intent='easy',
-                                                request_key='spotify-only-request-123'))
+                                                request_key='personalized-request-123'))
     page = client.get(result.location)
+    fetch.assert_called_once_with(limit=15, access_token='test-activity-token')
     assert b'Save to Spotify' in page.data and b'From your library' in page.data
+    assert f'Based on {len(runs)} Strava run'.encode() in page.data
     sp._post.assert_not_called()
     client.post(result.location+'/publish', data=form(client))
     assert sp._post.call_args.kwargs['payload']['public'] is False
     assert len(sp._put.call_args.kwargs['payload']['uris']) >= 9
+
+
+@pytest.mark.parametrize('missing', ['spotify', 'strava'])
+def test_disconnect_blocks_generation_and_publishing(app, client, monkeypatch, missing):
+    uid, url = real_plan(app, client, monkeypatch)
+    assert b'class="form-body" disabled' not in client.get('/').data
+    client.post('/disconnect/' + missing, data=form(client))
+    assert b'class="form-body" disabled' in client.get('/').data
+    assert b'Save to Spotify' not in client.get(url).data
+    response = client.post('/generate', data=form(client, request_key='requires-both-accounts'))
+    assert response.location == '/'
+    assert len(app.extensions['store'].history(uid)) == 1
+    assert client.post(url+'/publish', data=form(client)).location == '/'
+    assert app.extensions['store'].plan(uid, url.split('/')[-1])['status'] == 'preview'
+    assert client.get(demo_plan(client)).status_code == 200
+
+
+def test_missing_strava_history_offers_demo_instead_of_fake_plan(app, client, monkeypatch):
+    connected_account(app, client)
+    monkeypatch.setattr(planning.strava, 'fetch_runs', lambda **kwargs: [])
+    response = client.post('/generate', data=form(client, request_key='empty-strava-history'),
+                           follow_redirects=True)
+    assert b'Strava run with heart-rate data' in response.data
+    assert b'href="/demo"' in response.data
+    assert b'Save to Spotify' not in response.data
+
+
+def test_previous_starter_playlist_cannot_publish(app, client, monkeypatch):
+    uid, url = real_plan(app, client, monkeypatch)
+    store = app.extensions['store']
+    pid = url.split('/')[-1]
+    payload = store.plan(uid, pid)['payload']
+    payload['history_runs'] = 0
+    store.update_plan(uid, pid, payload=payload)
+    assert b'Rebuild with Strava' in client.get(url).data
+    assert client.post(url+'/publish', data=form(client)).status_code == 400

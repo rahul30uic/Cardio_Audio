@@ -15,7 +15,9 @@ optional Strava activity linking, and post-run enjoyment/music-fit feedback.
 .venv/bin/python -m webapp.app
 ```
 
-Open **http://127.0.0.1:8080**. The demo needs no accounts. Your existing `.env`
+Open **http://127.0.0.1:8080**. The demo needs no accounts.
+Personalized playlists require Spotify and Strava with at least one recent
+run that includes heart-rate data. Your existing `.env`
 can supply provider credentials; the web app requests its own account consent.
 Progression is optional and off by default. Feedback is collected for future
 improvements; song-selection weights are still a documented rules baseline.
@@ -99,7 +101,7 @@ Useful flags: `--duration 30` (minutes), `--week 1` (next week's progression),
   if `generate` returns 403, open <https://developer.spotify.com/dashboard>
   with your Premium account, create/move the app there, update `.env`, and
   delete `.spotify_cache` to re-auth.
-- **Strava** (optional): create an app at <https://www.strava.com/settings/api>,
+- **Strava** (required for personalized web plans, optional for the CLI): create an app at <https://www.strava.com/settings/api>,
   add `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` to `.env`, then run
   `python -m cardio_audio.strava` once to authorize. After that every
   `plan`/`generate` pulls your latest runs automatically.

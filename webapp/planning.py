@@ -18,16 +18,18 @@ POLICY_VERSION = 'rules-v2'
 
 def build_plan(duration, intent, progression, demo=False, sp=None, strava_token=None):
     warnings = []
-    runs = synthetic_history(weeks=8, seed=7) if demo else []
-    if not demo and strava_token:
-        runs = strava.fetch_runs(limit=15, access_token=strava_token)
-    usable = [r for r in runs if len(r.hr) >= 2 and np.isfinite(r.hr).any()]
-    real = [r for r in usable if r.source != 'synthetic']
-    if not usable:
+    if demo:
         usable = synthetic_history(weeks=8, seed=7)
-        warnings.append('No usable heart-rate history yet. This plan uses a starter profile; connect Strava with heart-rate runs to personalize it.')
-    elif not demo and len(real) < 6:
-        warnings.append('Your profile is still taking shape. More heart-rate runs will help it reflect your habits.')
+    else:
+        if sp is None or not strava_token:
+            raise ValueError('Connect Spotify and Strava to build a personalized plan.')
+        runs = strava.fetch_runs(limit=15, access_token=strava_token)
+        usable = [r for r in runs if r.source != 'synthetic' and np.isfinite(r.hr).sum() >= 2]
+        if not usable:
+            raise ValueError('We couldn’t find a recent Strava run with heart-rate data. '
+                             'Sync a run with heart rate to Strava and try again, or try the demo.')
+        if len(usable) < 6:
+            warnings.append('Your profile is still taking shape. More heart-rate runs will help it reflect your habits.')
     profile = model.fit(usable)
     if intent == 'easy':
         # A deliberately calmer plan, not a promise of a physiological zone.
@@ -46,9 +48,9 @@ def build_plan(duration, intent, progression, demo=False, sp=None, strava_token=
         for i, segment in enumerate(segments):
             segment.label = 'warmup' if i == 0 else ('cooldown' if i == len(segments) - 1 else 'easy')
     risk_used = False
-    if real:
+    if not demo:
         try:
-            risk_used = risk.annotate_segments(segments, real, verbose=False)
+            risk_used = risk.annotate_segments(segments, usable, verbose=False)
         except Exception as exc:
             logging.getLogger(__name__).warning('Risk model unavailable (%s)', type(exc).__name__)
             warnings.append('Pace prediction is unavailable; music follows your effort plan.')
@@ -85,7 +87,7 @@ def build_plan(duration, intent, progression, demo=False, sp=None, strava_token=
     return {
         'schema_version': 1, 'policy_version': POLICY_VERSION,
         'duration_min': duration, 'intent': intent, 'progression': progression,
-        'history_runs': len(real), 'starter_profile': not real,
+        'history_runs': 0 if demo else len(usable),
         'risk_used': risk_used, 'risk_model_sha256': model_hash,
         'segments': [asdict(s) for s in segments], 'selections': selections,
         'candidates': [asdict(t) for t in tracks],

@@ -71,15 +71,22 @@ def test_easy_plan_has_no_surges_or_progression_and_snapshot_is_finite():
     json.dumps(plan, allow_nan=False)
 
 
-def test_no_hr_history_uses_explicit_starter(monkeypatch):
-    run = synthetic_history(weeks=1)[0]
-    run.hr[:] = np.nan
-    monkeypatch.setattr(planning.strava, 'fetch_runs', lambda **kw: [run])
-    monkeypatch.setattr(planning.spotify_client, 'taste_tracks', lambda sp: [{'spotify_id': 'x'}])
-    monkeypatch.setattr(planning.pool, 'build_real_pool', lambda *a, **kw: build_demo_pool())
-    plan = planning.build_plan(30, 'easy', False, strava_token='token', sp=object())
-    assert plan['starter_profile']
-    assert 'No usable heart-rate history' in plan['warnings'][0]
+@pytest.mark.parametrize('source', ['empty', 'no_hr', 'synthetic'])
+def test_personalized_plan_requires_real_hr_history(monkeypatch, source):
+    runs = synthetic_history(weeks=1)
+    if source == 'empty':
+        runs = []
+    elif source == 'no_hr':
+        runs = [replace(r, source='strava:1', hr=np.full_like(r.hr, np.nan)) for r in runs]
+    monkeypatch.setattr(planning.strava, 'fetch_runs', lambda **kw: runs)
+    with pytest.raises(ValueError, match='Strava run with heart-rate data'):
+        planning.build_plan(30, 'easy', False, strava_token='token', sp=object())
+
+
+@pytest.mark.parametrize('sp,token', [(None, 'token'), (object(), None), (None, None)])
+def test_both_accounts_required_for_personalized_planning(sp, token):
+    with pytest.raises(ValueError, match='Spotify and Strava'):
+        planning.build_plan(30, 'easy', False, sp=sp, strava_token=token)
 
 
 def test_spotify_uses_current_playlist_routes():

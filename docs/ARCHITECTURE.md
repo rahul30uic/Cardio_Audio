@@ -13,7 +13,7 @@ flowchart LR
     App --> Auth[OAuth and token refresh]
     Auth --> DB[(SQLite)]
     App --> Plan[Planning service]
-    Plan --> Runs[Strava or starter history]
+    Plan --> Runs[Strava history for personal plans, simulated runs for demos]
     Runs --> Effort[Effort model and run intention]
     Effort --> Segments[Musical phases]
     Segments --> Rank[Candidate pool and sequencing]
@@ -65,6 +65,8 @@ it is not automatically resumed in this release.
 
 ## What is personalized today
 
+Personalized generation and publication require both Spotify and Strava.
+If there are no usable Strava heart-rate runs, the planner offers the demo.
 The runner's heart-rate history and interval pattern shape the plan. Their liked
 and top songs provide taste signals. The pace model estimates where surges and
 fades tend to occur; easy mode disables surge bonuses. The ranker uses common

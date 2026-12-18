@@ -71,7 +71,7 @@ def access_token(provider):
 def connect(provider):
     if provider not in PROVIDERS:
         abort(404)
-    if provider == 'strava' and not store().user(uid()).get('spotify_id'):
+    if provider == 'strava' and not store().token(uid(), 'spotify'):
         flash('Connect Spotify first so your runs stay with your account.', 'notice')
         return redirect(url_for('home'))
     creds = credentials(provider)
@@ -94,7 +94,7 @@ def connect(provider):
                 if probe.status_code == 400 and 'redirect_uri' in probe.text:
                     session.pop('oauth_strava', None)
                     flash('Strava has not approved this site’s callback domain yet. '
-                          'You can still plan with Spotify and log runs manually.', 'notice')
+                          'Try the demo while Strava is unavailable.', 'notice')
                     return redirect(url_for('home'))
             except requests.RequestException:
                 pass  # A failed probe should not block the browser's own request.
@@ -124,7 +124,7 @@ def finish(provider):
         session['uid'] = account
         session.permanent = True
     else:
-        if not store().user(uid()).get('spotify_id'):
+        if not store().token(uid(), 'spotify'):
             abort(400, description='Connect Spotify before connecting Strava.')
         granted = request.args.get('scope', '').split(',')
         if 'activity:read_all' not in granted:

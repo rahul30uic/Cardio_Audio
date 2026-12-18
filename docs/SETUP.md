@@ -22,11 +22,12 @@ Never commit `.env`, tokens, the database, or `instance/`.
 2. Connect Spotify in the app. Existing CLI token caches are deliberately not
    imported into web visitors' accounts. Your Spotify identity recovers your
    saved plans when you connect again in another browser.
-3. Optionally configure Strava with callback domain `127.0.0.1`. The web
+3. Configure Strava with callback domain `127.0.0.1`. The web
    callback is `http://127.0.0.1:8080/strava/callback`.
 4. Choose 15–120 minutes and an easy run or your usual rhythm. Added progression
-   is off by default. Without usable heart-rate data, the app identifies the
-   plan as a starter profile.
+   is off by default. Personalization requires both connections and at least
+   one recent Strava run with usable heart-rate data. Only the public demo
+   uses simulated runs and sample songs.
 5. Preview the songs, then press **Save to Spotify**. Start the first song with
    your run, turn shuffle off, and disable crossfade if you want cue times to
    align as closely as possible. Whole songs can cross phase boundaries.
@@ -68,7 +69,7 @@ as environment variables. A custom domain requires an explicit HTTPS `BASE_URL`.
   URI `https://cardio-audio.onrender.com/callback`. Keep any local redirect you use.
 - In [Strava](https://www.strava.com/settings/api), set Authorization Callback
   Domain to `cardio-audio.onrender.com` without the scheme or path.
-- Open the app on the registered domain. Connect Spotify first. Strava is optional.
+- Open the app on the registered domain. Connect Spotify first, then Strava.
 
 Missing keys are generated with the temporary SQLite file. [Render Free](https://render.com/docs/free)
 clears both on sleep, restart or redeploy. Users must reconnect and cannot recover

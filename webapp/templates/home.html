@@ -1,22 +1,64 @@
 {% extends 'base.html' %}
 {% block content %}
-<section class="hero"><div><p class="eyebrow">YOUR PACE. YOUR PEOPLE. YOUR MUSIC.</p><h1>Find your<br>running <em>rhythm.</em></h1><p class="hero-copy">Songs you love, right where you need them. A little lift for the push. A little space to catch your breath.</p><a class="button" href="#planner">Plan your next run <span aria-hidden="true">↗</span></a><a class="text-link" href="{{ url_for('demo') }}">Explore a sample run</a></div>
-<div class="hero-art" aria-label="Illustration of a running route and a musical rhythm" role="img"><div class="art-top"><span class="tag">IN YOUR ELEMENT</span><span>↗ 01</span></div>
-<svg viewBox="0 0 400 290" aria-hidden="true"><path d="M-20 230 C80 20 120 350 220 125 S300 70 440 0" fill="none" stroke="#bcd2b0" stroke-width="72"/><path d="M-20 230 C80 20 120 350 220 125 S300 70 440 0" fill="none" stroke="#f7f4e9" stroke-width="2" stroke-dasharray="6 10"/><circle cx="219" cy="128" r="26" fill="#f28a67"/><path d="M207 128h7l4-12 5 23 4-11h6" fill="none" stroke="#163e36" stroke-width="3" stroke-linecap="round"/></svg>
-<div class="art-bottom"><span>Warm up <b>→</b> Find your flow <b>→</b> Come home</span><strong>Made for the way you move.</strong></div></div></section>
-<section class="stats" aria-label="Your last 28 days"><div><strong>{{ stats.runs }}</strong><span>runs logged</span></div><div><strong>{{ '%.1f'|format(stats.miles) }}</strong><span>miles enjoyed</span></div><div><strong>{{ ('%.1f'|format(stats.enjoyment) ~ '/5') if stats.enjoyment else '—' }}</strong><span>average enjoyment</span></div><p>Your last 28 days<br><small>From runs you record here</small></p></section>
-<div class="section-title" id="planner"><div><p class="eyebrow">MAKE IT YOURS</p><h2>Your next good run.</h2></div>{% if user.name %}<span class="muted">Welcome back, {{ user.name }}.</span>{% endif %}</div>
-<div class="planner-grid"><aside class="card connections"><span class="step">01 / CONNECT</span><h3>Bring your favorites.</h3><p>Your music comes first. Your running history helps us find its rhythm.</p>
-{% for provider, title, description in [('spotify', 'Spotify', 'Your liked songs and current favorites'), ('strava', 'Strava', 'Optional · your recent running rhythm')] %}
-<div class="connection"><div><strong>{{ title }}</strong><small>{{ description }}</small></div>
-{% if connections[provider] %}<span class="connected">Connected</span><form method="post" action="{{ url_for('disconnect', provider=provider) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="link-button" type="submit">Disconnect</button></form>
-{% elif provider == 'strava' and not user.spotify_id %}<small>Connect Spotify first</small>
-{% else %}<a class="button secondary small" href="{{ url_for('auth.connect', provider=provider) }}">Connect {{ title }} ↗</a>{% endif %}</div>
-{% endfor %}<small>You can plan with Spotify alone. Without heart-rate history, we use a starter profile.{% if contact and not connections.spotify %} Spotify access is by invitation. <a href="mailto:{{ contact }}">Request access</a>.{% endif %}</small>
-{% if user.spotify_id %}<form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="link-button" type="submit">Sign out on this browser</button></form>{% endif %}
-</aside>
-<section class="card"><span class="step">02 / SET YOUR INTENTION</span><h3>A run that meets you where you are.</h3>
-<form method="post" action="{{ url_for('generate') }}" data-busy="Finding your rhythm…"><fieldset {% if not connections.spotify %}disabled{% endif %} class="form-body">{% include '_form.html' %}<button class="button full" type="submit">Preview my playlist <span aria-hidden="true">→</span></button></fieldset><p class="form-help" aria-live="polite">{% if connections.spotify %}We’ll show you the songs before saving anything to Spotify. Building can take a couple of minutes.{% else %}Connect Spotify to use your music, or <a href="{{ url_for('demo') }}">try the demo</a>.{% endif %}</p></form></section></div>
-<div class="section-title"><div><p class="eyebrow">ONE RUN AT A TIME</p><h2>Recently planned.</h2></div><a class="text-link" href="{{ url_for('history') }}">Your run journal →</a></div>
+{% set ready = connections.spotify and connections.strava %}
+<header class="planner-intro" id="planner">
+  <h1>Plan your <em>next run.</em></h1>
+  <p>Match your Spotify music to your Strava runs.</p>
+</header>
+<div class="planner-grid">
+  <section class="card connections">
+    <h2>Connect your accounts</h2>
+    {% for provider, title, description in [('spotify', 'Spotify', 'Liked songs and top tracks'), ('strava', 'Strava', 'Recent runs with heart-rate data')] %}
+    <div class="connection">
+      <div><strong>{{ title }}</strong><small>{{ description }}</small></div>
+      {% if connections[provider] %}
+      <form method="post" action="{{ url_for('disconnect', provider=provider) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <span class="connected">Connected</span>
+        <button class="link-button" type="submit" aria-label="Disconnect {{ title }}">Disconnect</button>
+      </form>
+      {% elif provider == 'strava' and not connections.spotify %}
+      <small>Connect Spotify first</small>
+      {% else %}
+      <a class="button small" href="{{ url_for('auth.connect', provider=provider) }}" aria-label="Connect {{ title }}">Connect <span aria-hidden="true">↗</span></a>
+      {% endif %}
+    </div>
+    {% endfor %}
+    {% if contact and not connections.spotify %}
+    <small>Spotify access is by invitation. <a href="mailto:{{ contact }}">Request access</a></small>
+    {% endif %}
+    {% if user.spotify_id %}
+    <form method="post" action="{{ url_for('logout') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button class="link-button" type="submit">Sign out{% if user.name %} as {{ user.name }}{% endif %}</button>
+    </form>
+    {% endif %}
+  </section>
+  <section class="card run-settings">
+    <h2>Run settings</h2>
+    <form method="post" action="{{ url_for('generate') }}" data-busy="Building your playlist…">
+      <fieldset class="form-body"{% if not ready %} disabled{% endif %}>
+        {% include '_form.html' %}
+        <button class="button full" type="submit">Preview my playlist <span aria-hidden="true">→</span></button>
+      </fieldset>
+      <p class="form-help" aria-live="polite">
+        {% if ready %}Preview the songs before saving to Spotify.
+        {% elif connections.spotify %}Connect Strava to unlock personalized playlists.
+        {% else %}Connect both accounts to unlock personalized playlists.{% endif %}
+      </p>
+    </form>
+  </section>
+</div>
+{% if stats.runs %}
+<section class="stats" aria-label="Your last 28 days">
+  <div><strong>{{ stats.runs }}</strong><span>runs logged</span></div>
+  <div><strong>{{ '%.1f'|format(stats.miles) }}</strong><span>miles run</span></div>
+  <div><strong>{{ '%.1f'|format(stats.enjoyment) }}/5</strong><span>average enjoyment</span></div>
+  <p>Your last 28 days<br><small>From runs you record here</small></p>
+</section>
+{% endif %}
+{% if history %}
+<div class="section-title"><h2>Recent plans</h2><a class="text-link" href="{{ url_for('history') }}">Run journal →</a></div>
 {% include '_history.html' %}
+{% endif %}
 {% endblock %}

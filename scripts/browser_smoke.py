@@ -21,7 +21,8 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         app = create_app({'TESTING': True, 'DATABASE': str(Path(directory)/'browser.sqlite3'),
                           'SECRET_KEY': 'browser-test', 'TOKEN_ENCRYPTION_KEY': Fernet.generate_key(),
-                          'BASE_URL': '', 'SPOTIFY_CLIENT_ID': None, 'STRAVA_CLIENT_ID': None})
+                          'BASE_URL': '', 'SPOTIFY_CLIENT_ID': None, 'STRAVA_CLIENT_ID': None,
+                          'TEMPORARY_STORAGE': True, 'CONTACT_EMAIL': 'test@example.com'})
         server = make_server('127.0.0.1', 0, app, threaded=True)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -37,8 +38,11 @@ def main():
                     page.on('console', lambda msg: errors.append(msg.text) if msg.type == 'error' else None)
                     page.goto(f'http://127.0.0.1:{server.server_port}')
                     page.screenshot(path=str(artifacts/f'{name}-home.png'), full_page=True)
-                    page.get_by_role('link', name='Explore a sample run').click()
-                    page.get_by_label('How long are you heading out?').fill('45')
+                    assert page.get_by_role('button', name='Preview my playlist').is_disabled()
+                    assert page.get_by_role('link', name='Connect Spotify').bounding_box()['y'] < viewport['height']
+                    assert page.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+                    page.get_by_role('link', name='Try the demo').click()
+                    page.get_by_label('Run duration').fill('45')
                     page.get_by_role('button', name='Build a sample playlist').click()
                     page.wait_for_url('**/plans/*')
                     assert page.get_by_text('Your soundtrack.', exact=True).is_visible()

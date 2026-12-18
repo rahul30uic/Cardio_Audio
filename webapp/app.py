@@ -158,8 +158,7 @@ def create_app(config=None):
         sp, st_token = None, None
         if not demo:
             sp = auth.spotify(auth.access_token('spotify'))
-            if auth.store().token(auth.uid(), 'strava'):
-                st_token = auth.access_token('strava')
+            st_token = auth.access_token('strava')
         pid, created = auth.store().new_plan(auth.uid(), key, demo)
         if not created:
             return redirect(url_for('plan', pid=pid))
@@ -182,14 +181,16 @@ def create_app(config=None):
         return render_template('plan.html', plan=record, p=record['payload'],
                                feedback=auth.store().feedback(auth.uid(), pid),
                                activities=auth.store().activities(auth.uid()),
-                               strava_connected=bool(auth.store().token(auth.uid(), 'strava')))
+                               strava_connected=bool(auth.store().token(auth.uid(), 'strava')),
+                               spotify_connected=bool(auth.store().token(auth.uid(), 'spotify')))
 
     @app.post('/plans/<pid>/publish')
     def publish(pid):
         record = get_plan(pid)
-        if record['demo'] or not record['payload'].get('covered'):
-            abort(400, description='Only a complete real-music preview can be saved to Spotify.')
+        if record['demo'] or not record['payload'].get('covered') or not record['payload'].get('history_runs'):
+            abort(400, description='Build a complete playlist using your Strava runs before saving to Spotify.')
         sp = auth.spotify(auth.access_token('spotify'))
+        auth.access_token('strava')
         if not auth.store().claim_publish(auth.uid(), pid):
             return redirect(url_for('plan', pid=pid))
         playlist_id = record['playlist_id']
