@@ -19,7 +19,7 @@
   margin: 0 0 15px;
 }
 .planner-intro h1 em {color: #55764e; letter-spacing: -.055em}
-.planner-intro p {text-wrap: balance; color: #465f50; margin: 0; font-size: 15px; line-height: 1.45}
+.planner-intro p {max-width: min(39vw, 420px); text-wrap: balance; color: #465f50; margin: 0; font-size: 15px; line-height: 1.45}
 .run-route {
   z-index: -1;
   position: absolute;
@@ -60,7 +60,7 @@
 .nav-demo{padding:7px 10px}
 .planner-intro{display:block;min-height:0;margin:0 0 18px;padding:22px 22px 0;border-radius:16px}
 .planner-intro h1{font-size:clamp(33px,9.4vw,42px);line-height:1.03;margin-bottom:9px}
-.planner-intro p{font-size:13px}
+.planner-intro p{font-size:13px;max-width:100%}
 .run-route{position:relative;display:block;width:calc(100% + 44px);height:clamp(96px,29vw,164px);margin:-4px -22px 0;object-position:85% 28%;mask-image:linear-gradient(transparent,#000 9%)}
 .planner-grid h2{font-size:20px;gap:9px;margin-bottom:16px}
 .service{gap:9px}
